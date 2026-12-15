@@ -66,7 +66,7 @@ function renderDraft() {
     const picks = set.picks[ti].map((ko, i) => {
       const pn = t.players[set.pp[ti][i]] || '';
       return `<div class="pk ${ko ? 'f' : ''}">
-        <div class="pk-img">${ko ? `<img src="${IMG.model(ko)}" alt="" onerror="this.onerror=null;this.className='pt';this.src='${IMG.portrait(ko)}'">` : '<span>?</span>'}</div>
+        <div class="pk-img">${ko ? `<img src="${IMG.model(ko)}" alt="" class="${IMG.isPortrait(ko) ? 'pt' : ''}">` : '<span>?</span>'}</div>
         <div class="pk-br">${ko ? esc(ko) : '&nbsp;'}</div>
         <div class="pk-pl">${esc(pn)}</div>
       </div>`;

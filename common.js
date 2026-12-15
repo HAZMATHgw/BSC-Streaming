@@ -41,14 +41,15 @@ const BRAWLERS = BR_RAW.split('|').map(s => {
 const BR_BY_KO = Object.fromEntries(BRAWLERS.map(b => [b.ko, b]));
 const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 
-/* 이미지는 Brawlify 공개 CDN(cdn.brawlify.com)에서 바로 불러와요. <img>로 불러오므로 별도 API나 서버가 필요 없어요. */
-const CDN = 'https://cdn.brawlify.com/';
+/* 이미지는 이 저장소의 img 폴더에 들어 있어요(원본: Brawlify CDN, github.com/Brawlify/CDN).
+   학교·공공 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. */
+const NO_MODEL = new Set([107,108,109,110,111,112,113].map(n => 16000000 + n)); // 3D 모델이 아직 없는 신규 브롤러
 const IMG = {
-  icon: ko => BR_BY_KO[ko] ? `${CDN}brawlers/borderless/${BR_BY_KO[ko].id}.png` : '',
-  model: ko => BR_BY_KO[ko] ? `${CDN}brawlers/model/${BR_BY_KO[ko].id}.png` : '',
-  portrait: ko => BR_BY_KO[ko] ? `${CDN}brawlers/portraits/${BR_BY_KO[ko].id}.png` : '',
-  map: id => MAP_BY_ID[id] ? `${CDN}maps/regular/${id}.png` : '',
-  mode: m => MODES[m] ? `${CDN}game-modes/regular/${MODES[m].icon}.png` : '',
+  icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
+  model: ko => { const b = BR_BY_KO[ko]; if (!b) return ''; return NO_MODEL.has(b.id) ? `img/m/p${b.id}.webp` : `img/m/${b.id}.webp`; },
+  isPortrait: ko => !!BR_BY_KO[ko] && NO_MODEL.has(BR_BY_KO[ko].id),
+  map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
+  mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

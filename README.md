@@ -29,5 +29,6 @@
 - `index.html`: 조작 화면
 - `display.html`, `display.css`: 송출 화면
 - `common.js`: 맵·브롤러 데이터, 기기 간 연결
+- `img/`: 브롤러 아이콘(b), 픽 화면용 3D 모델(m), 맵(map), 모드 아이콘(mode)
 
-이미지는 [Brawlify CDN](https://github.com/Brawlify/CDN)(cdn.brawlify.com)에서 불러와요. 이 프로젝트는 Supercell의 팬 콘텐츠 정책에 따른 비상업적 교내 행사용이며, Supercell과 관련이나 보증이 없어요.
+이미지(`img/`)는 [Brawlify CDN](https://github.com/Brawlify/CDN)의 파일을 WebP로 줄여 저장소에 함께 넣었어요. 학교 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. 이 프로젝트는 Supercell의 팬 콘텐츠 정책에 따른 비상업적 교내 행사용이며, Supercell과 관련이나 보증이 없어요.
