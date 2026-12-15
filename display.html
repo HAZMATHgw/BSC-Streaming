@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>송출 화면 · 브롤스타즈 대회</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="display.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="common.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hint"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const ROOM = (params.get('room') || lsGet('bsc-room', '') || '').toUpperCase();
+const stage = document.getElementById('stage');
+const hint = document.getElementById('hint');
+let live = lsGet('bsc-live-' + ROOM, null) || defaultState();
+
+function fit() {
+  const sc = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `scale(${sc})`;
+  stage.style.left = ((innerWidth - 1920 * sc) / 2) + 'px';
+  stage.style.top = ((innerHeight - 1080 * sc) / 2) + 'px';
+}
+
+function mapCard(set, idx, opts = {}) {
+  const m = set && set.map ? MAP_BY_ID[set.map] : null;
+  const win = set && set.winner >= 0 ? set.winner : -1;
+  const cls = ['mc', m ? '' : 'tbd', opts.cur ? 'cur' : '', win === 0 ? 'wa' : win === 1 ? 'wb' : ''].join(' ');
+  return `<div class="${cls}" ${m ? `style="--mode:${MODES[m.mode].color}"` : ''}>
+    <div class="mc-mode">${m ? `<img src="${IMG.mode(m.mode)}" alt="">` : '<span>?</span>'}</div>
+    <div class="mc-set">SET ${idx + 1}</div>
+    <div class="mc-img">${m ? `<img src="${IMG.map(m.id)}" alt="">` : '<span>?</span>'}</div>
+    <div class="mc-name">${m ? esc(m.ko) : '미정'}</div>
+    ${win >= 0 ? `<div class="mc-win">${esc(live.teams[win].name)} 승</div>` : ''}
+  </div>`;
+}
+
+function header(sub) {
+  const [a, b] = seriesScore(live);
+  return `<header class="hd">
+    <div class="hd-l"><div class="hd-title">${esc(live.title)}</div><div class="hd-round">${esc(sub || live.round)}</div></div>
+    <div class="hd-c"><div class="hd-bo">${live.bestOf === 1 ? '단판' : 'BEST OF ' + live.bestOf}</div>
+      <div class="hd-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div></div>
+  </header>`;
+}
+
+function renderIntro() {
+  const team = (t, side) => `<section class="tm ${side}">
+    <div class="tm-name">${esc(t.name)}</div>
+    <ol class="tm-pl">${t.players.map(p => `<li>${esc(p)}</li>`).join('')}</ol>
+  </section>`;
+  const n = live.sets.length;
+  return header() + team(live.teams[0], 'a') + team(live.teams[1], 'b') +
+    `<section class="maps n${n}">${live.sets.map((s, i) => mapCard(s, i, {cur: i === live.cur})).join('')}</section>`;
+}
+
+function renderDraft() {
+  const set = live.sets[live.cur] || newSet();
+  const side = ti => {
+    const t = live.teams[ti];
+    const picks = set.picks[ti].map((ko, i) => {
+      const pn = t.players[set.pp[ti][i]] || '';
+      return `<div class="pk ${ko ? 'f' : ''}">
+        <div class="pk-img">${ko ? `<img src="${IMG.model(ko)}" alt="" onerror="this.onerror=null;this.className='pt';this.src='${IMG.portrait(ko)}'">` : '<span>?</span>'}</div>
+        <div class="pk-br">${ko ? esc(ko) : '&nbsp;'}</div>
+        <div class="pk-pl">${esc(pn)}</div>
+      </div>`;
+    }).join('');
+    const bans = set.bans[ti].map(ko => `<div class="bn ${ko ? 'f' : ''}">${ko ? `<img src="${IMG.icon(ko)}" alt="">` : ''}</div>`).join('');
+    return `<section class="ds ${ti ? 'b' : 'a'}">
+      <div class="ds-name">${esc(t.name)}</div>
+      <div class="ds-picks">${picks}</div>
+      <div class="ds-bans"><span class="ds-bl">BAN</span>${bans}</div>
+    </section>`;
+  };
+  const tb = live.tbans.length ? `<div class="tban"><span>대회 밴</span>${live.tbans.map(ko => `<div class="bn f sm"><img src="${IMG.icon(ko)}" alt=""></div>`).join('')}</div>` : '';
+  return header(live.round + ' · 밴픽') + side(0) + `<section class="dc">${mapCard(set, live.cur, {cur: true})}${tb}</section>` + side(1);
+}
+
+function renderStandby() {
+  return header() + `<section class="stb"><div class="stb-t">${esc(live.title)}</div>
+    <div class="stb-vs"><span class="a">${esc(live.teams[0].name)}</span><b>VS</b><span class="b">${esc(live.teams[1].name)}</span></div>
+    <div class="stb-s">잠시 후 시작합니다</div></section>`;
+}
+
+function draw() {
+  stage.className = 'scene-' + live.scene;
+  stage.innerHTML = live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro();
+}
+
+function onMessage(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'state' && d.state) { live = d.state; lsSet('bsc-live-' + ROOM, live); draw(); }
+  if (d.type === '_ready') link.send({type:'hello'});
+}
+let shownStatus = '';
+function onStatus(s) {
+  const txt = s.online ? (s.peers ? '조작 화면과 연결됨' : '조작 화면을 기다리는 중') : '연결 중…';
+  if (txt === shownStatus) return; shownStatus = txt;
+  hint.textContent = `방 코드 ${ROOM} · ${txt} · 클릭하면 전체 화면`;
+  hint.style.opacity = 1; clearTimeout(onStatus.t);
+  if (s.online && s.peers) onStatus.t = setTimeout(() => hint.style.opacity = 0, 3000);
+}
+
+let link;
+if (!ROOM) {
+  stage.innerHTML = '<section class="stb"><div class="stb-s">주소에 방 코드가 없어요. 조작 화면의 “송출 화면 주소”로 열어 주세요.</div></section>';
+} else {
+  link = createLink(ROOM, 'display', onMessage, onStatus);
+  link.send({type:'hello'});
+  draw();
+}
+addEventListener('resize', fit); fit();
+document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+</script>
+</body>
+</html>

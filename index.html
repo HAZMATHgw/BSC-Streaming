@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>조작 화면 · 브롤스타즈 대회 송출</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="common.js"></script>
+<style>
+:root{--bg:#07090f;--panel:#111624;--panel2:#182033;--line:#283350;--txt:#eef2ff;--mut:#8592b3;--y:#ffd21f;--a:#2b7bff;--b:#ff3a4c;--ban:#ff2d3d;
+  --ko:'Black Han Sans','Noto Sans KR',sans-serif;--num:'Lilita One','Black Han Sans',sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0!important}
+html,body{background:var(--bg);color:var(--txt);font-family:'Noto Sans KR',sans-serif;font-size:14px}
+button,input,select{font:inherit;color:inherit}
+img{display:block}
+.hidden{display:none!important}
+.bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;background:#000;border-bottom:3px solid var(--y);flex-wrap:wrap}
+.logo{font-family:var(--ko);font-size:21px;color:var(--y);margin-right:6px}
+.btn{background:var(--panel2);border:2px solid var(--line);padding:7px 13px;cursor:pointer;font-weight:700;white-space:nowrap}
+.btn:hover{border-color:var(--y)}
+.btn.on,.btn.y{background:var(--y);color:#000;border-color:var(--y)}
+.btn.r{background:#35111a;border-color:#6b1f2c}
+.btn.mini{padding:4px 8px;font-size:12px}
+.seg{display:flex}.seg .btn+.btn{border-left-width:0}
+.room{display:flex;align-items:center;gap:6px;background:#111a2e;border:2px solid var(--line);padding:4px 8px}
+.room b{font-family:var(--num);font-weight:400;font-size:20px;letter-spacing:3px;color:var(--y)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}
+.st i{width:11px;height:11px;background:#555;display:inline-block}
+.st.ok i{background:#22d17b}.st.wait i{background:#e7a521}
+.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+.wrap{display:grid;grid-template-columns:440px 1fr;gap:14px;padding:14px;min-width:1150px}
+.card{background:var(--panel);border:2px solid var(--line);margin-bottom:14px}
+.card h3{font-family:var(--ko);font-weight:400;font-size:18px;padding:9px 12px;background:var(--panel2);border-bottom:2px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h3 .sp{margin-left:auto}
+.cb{padding:12px;display:flex;flex-direction:column;gap:9px}
+.row{display:flex;gap:8px;align-items:center}
+.row label{font-size:12px;color:var(--mut);min-width:54px}
+input[type=text]{background:#0a0e19;border:2px solid var(--line);padding:7px 9px;width:100%;outline:none}
+input[type=text]:focus{border-color:var(--y)}
+.tcol{flex:1;border-left:6px solid var(--a);padding-left:8px;display:flex;flex-direction:column;gap:6px}
+.tcol.b{border-left-color:var(--b)}
+.note{font-size:12px;color:var(--mut);line-height:1.5}
+.set{border:2px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:7px;background:#0c1120}
+.set.cur{border-color:var(--y)}
+.set .sh{display:flex;align-items:center;gap:6px}
+.set .sh b{font-family:var(--num);font-weight:400;color:var(--y);font-size:18px;letter-spacing:1px;min-width:50px}
+.wa.on{background:var(--a);border-color:var(--a);color:#fff}.wb.on{background:var(--b);border-color:var(--b);color:#fff}
+.mapsel{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 6px;background:#0a0e19;border:2px solid var(--line)}
+.mapsel .mi{width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex:none}
+.mapsel .mi img{width:30px;height:30px;object-fit:contain}
+.mapsel .mt{width:30px;height:44px;object-fit:cover;flex:none}
+.mapsel .mn{font-family:var(--ko);font-size:18px;flex:1}
+.mapsel .md{font-size:12px;color:var(--mut)}
+.mres{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.mres button{display:flex;align-items:center;gap:6px;text-align:left;background:#121a2c;border:2px solid var(--line);padding:4px 6px;cursor:pointer}
+.mres button:hover,.mres button.first{border-color:var(--y)}
+.mres button img{width:22px;height:22px;object-fit:contain;flex:none}
+.mres button span{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tb{padding:10px;background:#0c1120;border-top:5px solid var(--a)}
+.tb.b{border-top-color:var(--b)}
+.tb .tn{font-family:var(--ko);font-size:19px;margin-bottom:6px}
+.slots{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.slot{width:92px;cursor:pointer;background:#121828;border:2px solid var(--line);position:relative;user-select:none}
+.slot .si{height:76px;position:relative;overflow:hidden;background:repeating-linear-gradient(135deg,#121828 0 10px,#0c101b 10px 20px)}
+.slot.f .si{background:#0a0e19}
+.slot .si img{width:100%;height:100%;object-fit:cover}
+.slot.ban .si img{filter:grayscale(1) brightness(.65)}
+.slot .sl{font-size:11px;color:var(--mut);padding:2px 4px;background:#000}
+.slot .sn{font-size:13px;font-weight:700;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot.sel{border-color:var(--y);box-shadow:0 0 0 2px var(--y)}
+.slot .clr{position:absolute;right:0;top:0;z-index:4;background:#000;color:#f66;font-size:12px;padding:0 5px;display:none}
+.slot.f:hover .clr{display:block}
+.slot select{width:100%;font-size:11px;padding:2px;background:#0a0e19;border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;max-height:540px;overflow:auto;padding-right:4px}
+.bc{background:#121828;border:2px solid var(--line);cursor:pointer;position:relative;user-select:none}
+.bc:hover{border-color:var(--y)}
+.bc img{width:100%;aspect-ratio:1;object-fit:cover}
+.bc .n{font-size:12px;font-weight:700;padding:2px 3px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#000}
+.bc.tban{opacity:.22;cursor:not-allowed}
+.bc.used{opacity:.45}
+.bc .tg{position:absolute;left:0;top:0;z-index:3;font-size:10px;font-weight:900;padding:1px 4px;background:var(--ban);color:#fff}
+.bc .tg.p{background:#2a7a3d}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;background:#2a0f16;border:2px solid #6b1f2c;padding:3px 6px 3px 3px;font-size:13px;font-weight:700}
+.chip img{width:24px;height:24px}
+.chip button{background:none;border:0;color:#f88;cursor:pointer;font-weight:900}
+.tgt{font-size:13px;color:var(--y);font-weight:700}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:2px solid var(--y);padding:10px 18px;font-weight:700;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+let ROOM = lsGet('bsc-room', '') || makeRoomCode(); lsSet('bsc-room', ROOM);
+let S = lsGet('bsc-work', null); if (!S || S.v !== 2) S = defaultState();
+let LIVE = lsGet('bsc-live-' + ROOM, null) || clone(S);
+let auto = lsGet('bsc-auto', true), search = '', active = 'ban-0-0', net = {online:false, peers:0}, localPeer = 0;
+const mapQ = {};
+
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1700)}
+function displayUrl(){ return new URL('display.html?room=' + ROOM, location.href).href; }
+
+/* ---------- 연결 ---------- */
+let link;
+function connect(){
+  link = createLink(ROOM, 'control', msg => {
+    if (!msg) return;
+    if (msg.type === 'hello') { localPeer = Date.now(); link.send({type:'state', state:LIVE}); renderBar(); }
+  }, s => { net = s; renderBar(); });
+}
+function publish(){ LIVE = clone(S); lsSet('bsc-live-' + ROOM, LIVE); link.send({type:'state', state:LIVE}); }
+function commit(full){ lsSet('bsc-work', S); if (auto) publish(); if (full !== false) render(); else renderBar(); }
+setInterval(() => link && link.send({type:'state', state:LIVE}), 15000);
+
+/* ---------- 밴픽 ---------- */
+const cur = () => S.sets[S.cur];
+function slotVal(id){ const [t,ti,i] = id.split('-'); return cur()[t === 'ban' ? 'bans' : 'picks'][ti][i]; }
+function setSlot(id, v){ const [t,ti,i] = id.split('-'); cur()[t === 'ban' ? 'bans' : 'picks'][ti][i] = v; }
+function order(){
+  const f = cur().first, o = 1 - f, L = [];
+  for (let i = 0; i < 3; i++) L.push(`ban-0-${i}`); for (let i = 0; i < 3; i++) L.push(`ban-1-${i}`);
+  [[f,0],[o,0],[o,1],[f,1],[f,2],[o,2]].forEach(([t,i]) => L.push(`pick-${t}-${i}`));
+  return L;
+}
+function choose(ko){
+  if (active === 'tban') { if (!S.tbans.includes(ko)) { S.tbans.push(ko); toast(`${ko} 대회 전체 밴에 추가`); } commit(); return; }
+  if (!active) { toast('먼저 채울 칸을 고르세요'); return; }
+  const [t, ti] = active.split('-'); const set = cur();
+  if (S.tbans.includes(ko)) { toast(`${ko}: 대회 전체 밴 브롤러`); return; }
+  if (t === 'ban' && set.bans[ti].some((x,i) => x === ko && `ban-${ti}-${i}` !== active)) { toast('같은 팀은 같은 브롤러를 두 번 밴할 수 없어요'); return; }
+  if (t === 'pick') {
+    if ([...set.bans[0], ...set.bans[1]].includes(ko)) { toast(`${ko}: 이번 세트 밴 브롤러`); return; }
+    if (set.picks[ti].some((x,i) => x === ko && `pick-${ti}-${i}` !== active)) { toast('같은 팀이 이미 고른 브롤러예요'); return; }
+  }
+  setSlot(active, ko);
+  const L = order(), k = L.indexOf(active);
+  active = L.slice(k + 1).concat(L.slice(0, k)).find(x => !slotVal(x)) || '';
+  search = ''; commit();
+  const q = document.getElementById('q'); if (q) q.focus();
+}
+
+/* ---------- 그리기 ---------- */
+function renderBar(){
+  const el = document.getElementById('bar'); if (!el) return;
+  const [a, b] = seriesScore(S);
+  const remote = net.online ? (net.peers ? `ok">송출 화면 ${net.peers}대 연결` : `wait">송출 화면 대기 중`) : `">클라우드 연결 중…`;
+  el.innerHTML = `<span class="logo">대회 송출 조작</span>
+    <span class="room">방 코드 <b>${ROOM}</b></span>
+    <button class="btn y" data-act="open">송출 화면 열기</button>
+    <button class="btn" data-act="copy">송출 화면 주소 복사</button>
+    <span class="st ${remote}</span>
+    <span style="width:10px"></span>
+    <div class="seg">${[['standby','대기'],['intro','매치 정보'],['draft','밴픽']].map(([k,l]) => `<button class="btn ${S.scene===k?'on':''}" data-scene="${k}">${l}</button>`).join('')}</div>
+    <label class="chk"><input type="checkbox" id="auto" ${auto?'checked':''}>바로 반영</label>
+    <button class="btn ${auto?'':'y'}" data-act="pub">송출에 반영</button>
+    <span style="margin-left:auto;font-family:var(--num);font-size:22px"><span style="color:var(--a)">${a}</span> : <span style="color:var(--b)">${b}</span></span>`;
+}
+function mapSelHTML(i){
+  const st = S.sets[i], m = st.map ? MAP_BY_ID[st.map] : null;
+  return m ? `<div class="mapsel"><div class="mi" style="background:${MODES[m.mode].color}"><img src="${IMG.mode(m.mode)}" alt=""></div><img class="mt" src="${IMG.map(m.id)}" alt=""><div class="mn">${esc(m.ko)}<div class="md">${MODES[m.mode].ko}</div></div><button class="btn mini" data-clrmap="${i}">비우기</button></div>`
+           : `<div class="mapsel"><div class="mn" style="color:var(--mut);font-size:15px">미정 (송출 화면에 '?'로 표시)</div></div>`;
+}
+function mapResults(i){
+  const q = mapQ[i] || '';
+  if (!q) return '';
+  const list = MAPS.filter(m => matches(m, q) || matches({ko:MODES[m.mode].ko, en:''}, q)).slice(0, 8);
+  if (!list.length) return '<div class="note">검색 결과 없음</div>';
+  return list.map((m, k) => `<button class="${k===0?'first':''}" data-setmap="${i}-${m.id}"><img src="${IMG.mode(m.mode)}" alt=""><span>${esc(m.ko)}</span></button>`).join('');
+}
+function slotHTML(id, label, isBan){
+  const v = slotVal(id), [t, ti, i] = id.split('-');
+  let pl = '';
+  if (t === 'pick') { const set = cur(); pl = `<select data-pp="${ti}-${i}">${S.teams[ti].players.map((p,pi) => `<option value="${pi}" ${set.pp[ti][i]===pi?'selected':''}>${esc(p || '선수 ' + (pi+1))}</option>`).join('')}</select>`; }
+  return `<div class="slot ${isBan?'ban':''} ${v?'f':''} ${active===id?'sel':''}" data-slot="${id}"><div class="sl">${label}</div><div class="si">${v?`<img src="${IMG.icon(v)}" alt="">`:''}</div><div class="sn">${v?esc(v):'—'}</div>${pl}<span class="clr" data-clr="${id}">✕</span></div>`;
+}
+function render(){
+  const set = cur(), mCur = set.map ? MAP_BY_ID[set.map] : null;
+  const focusId = document.activeElement && document.activeElement.id, sel = focusId && document.activeElement.selectionStart;
+  const gs = document.getElementById('grid'), gScroll = gs ? gs.scrollTop : 0, y = scrollY;
+  const team = ti => `<div class="tcol ${ti?'b':''}"><input type="text" id="tn${ti}" data-tn="${ti}" value="${esc(S.teams[ti].name)}" placeholder="팀명">${S.teams[ti].players.map((p,pi) => `<input type="text" id="pl${ti}${pi}" data-pl="${ti}-${pi}" value="${esc(p)}" placeholder="팀원 ${pi+1}">`).join('')}</div>`;
+  const sets = S.sets.map((st, i) => `<div class="set ${i===S.cur?'cur':''}"><div class="sh"><b>SET ${i+1}</b>
+      <button class="btn mini ${i===S.cur?'on':''}" data-cur="${i}">${i===S.cur?'진행 중':'이 세트 진행'}</button>
+      <span style="margin-left:auto" class="note">승리</span>
+      <button class="btn mini wa ${st.winner===0?'on':''}" data-win="${i}-0">${esc(S.teams[0].name)}</button>
+      <button class="btn mini wb ${st.winner===1?'on':''}" data-win="${i}-1">${esc(S.teams[1].name)}</button></div>
+      ${mapSelHTML(i)}
+      <input type="text" id="mq${i}" data-mq="${i}" value="${esc(mapQ[i]||'')}" placeholder="맵 검색: 이름, 초성(ㅇㄷㅌ = 우당탕 협곡), 모드(하이스트) · Enter로 선택" autocomplete="off">
+      <div class="mres" id="mres${i}">${mapResults(i)}</div></div>`).join('');
+  const board = ti => `<div class="tb ${ti?'b':''}"><div class="tn">${esc(S.teams[ti].name)} ${set.first===ti?'<span class="tgt">· 선픽</span>':''}</div>
+      <div class="note">밴 (선수당 1개)</div><div class="slots">${[0,1,2].map(i => slotHTML(`ban-${ti}-${i}`, `밴 ${i+1}`, true)).join('')}</div>
+      <div class="note">픽 (아래 칸에서 플레이할 선수 지정)</div><div class="slots">${[0,1,2].map(i => slotHTML(`pick-${ti}-${i}`, `픽 ${i+1}`, false)).join('')}</div></div>`;
+  const actLabel = active === 'tban' ? '대회 전체 밴 추가' : active ? (() => { const [t,ti,i] = active.split('-'); return `${S.teams[ti].name} · ${t==='ban'?'밴':'픽'} ${+i+1}`; })() : '없음';
+  document.getElementById('app').innerHTML = `<div class="bar" id="bar"></div>
+  <div class="wrap"><div>
+    <div class="card"><h3>경기 정보</h3><div class="cb">
+      <div class="row"><label>대회명</label><input type="text" id="f-title" data-f="title" value="${esc(S.title)}"></div>
+      <div class="row"><label>경기</label><input type="text" id="f-round" data-f="round" value="${esc(S.round)}"></div>
+      <div class="row"><label>세트 수</label><div class="seg">${[1,3,5].map(n => `<button class="btn mini ${S.bestOf===n?'on':''}" data-bo="${n}">${n===1?'단판':'Bo'+n}</button>`).join('')}</div></div>
+      <div class="row" style="align-items:flex-start">${team(0)}${team(1)}</div>
+    </div></div>
+    <div class="card"><h3>세트별 맵</h3><div class="cb">${sets}
+      <div class="note">SET 1은 경기 전에, 나머지는 경기 중에 검색해서 넣으면 돼요. 비워 둔 세트는 송출 화면에 '?'로 나와요.</div></div></div>
+    <div class="card"><h3>대회 설정</h3><div class="cb">
+      <div class="note">대회 전체 밴 (모든 경기에서 선택 불가)</div>
+      <div class="chips">${S.tbans.map(k => `<span class="chip"><img src="${IMG.icon(k)}" alt="">${esc(k)}<button data-untban="${esc(k)}">✕</button></span>`).join('')}
+        <button class="btn mini ${active==='tban'?'on':''}" data-act="addtban">+ 추가 (오른쪽 목록에서 클릭)</button></div>
+      <div class="row"><button class="btn" data-act="newroom">방 코드 새로 만들기</button><button class="btn r" data-act="reset">경기 정보 초기화</button></div>
+      <div class="note">방 코드가 같은 송출 화면만 이 조작 화면을 따라와요. 다른 기기에서는 '송출 화면 주소'를 열면 돼요.</div>
+    </div></div>
+  </div><div>
+    <div class="card"><h3>SET ${S.cur+1} 밴픽 · ${mCur ? esc(mCur.ko) : '맵 미정'}<span class="sp"></span>
+      <span class="note">선픽</span><div class="seg"><button class="btn mini ${set.first===0?'on':''}" data-first="0">${esc(S.teams[0].name)}</button><button class="btn mini ${set.first===1?'on':''}" data-first="1">${esc(S.teams[1].name)}</button></div>
+      <button class="btn mini r" data-act="clrset">이 세트 밴픽 비우기</button></h3>
+      <div class="cb"><div class="board">${board(0)}${board(1)}</div></div></div>
+    <div class="card"><h3>브롤러 선택 <span class="sp tgt">선택 칸: ${esc(actLabel)}</span></h3><div class="cb">
+      <input type="text" id="q" value="${esc(search)}" placeholder="검색: 한글, 초성(ㅅㄹ), 영어 · Enter = 첫 번째 결과 선택" autocomplete="off">
+      <div class="grid" id="grid"></div>
+      <div class="note">칸을 누르고 브롤러를 고르면 다음 빈칸으로 넘어가요. 칸의 ✕ 또는 우클릭으로 비울 수 있어요. 송출 화면은 따로 열려 있으니 검색하는 과정은 관객에게 보이지 않아요.</div>
+    </div></div>
+  </div></div>`;
+  renderBar(); renderGrid();
+  const g = document.getElementById('grid'); if (g) g.scrollTop = gScroll; scrollTo(0, y);
+  if (focusId) { const f = document.getElementById(focusId); if (f) { f.focus(); try { f.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+function filtered(){ return BRAWLERS.filter(b => matches(b, search)); }
+function renderGrid(){
+  const g = document.getElementById('grid'); if (!g) return;
+  const set = cur(), bans = [...set.bans[0], ...set.bans[1]], picks = [...set.picks[0], ...set.picks[1]];
+  g.innerHTML = filtered().map(b => {
+    const tb = S.tbans.includes(b.ko), bn = bans.includes(b.ko), pk = picks.includes(b.ko);
+    return `<div class="bc ${tb?'tban':''} ${(bn||pk)?'used':''}" data-br="${esc(b.ko)}" title="${esc(b.en)}">${tb?'<span class="tg">대회밴</span>':bn?'<span class="tg">밴</span>':pk?'<span class="tg p">픽</span>':''}<img src="${IMG.icon(b.ko)}" alt="" loading="lazy"><div class="n">${esc(b.ko)}</div></div>`;
+  }).join('') || '<div class="note">검색 결과 없음</div>';
+}
+function resizeSets(n){ while (S.sets.length < n) S.sets.push(newSet()); S.sets.length = n; if (S.cur >= n) S.cur = n - 1; }
+
+/* ---------- 입력 ---------- */
+const app = document.getElementById('app');
+app.addEventListener('click', e => {
+  const el = e.target.closest('[data-clr],[data-slot],[data-br],[data-scene],[data-bo],[data-cur],[data-win],[data-first],[data-untban],[data-act],[data-setmap],[data-clrmap]');
+  if (!el) return; const d = el.dataset;
+  if (d.clr) { e.stopPropagation(); setSlot(d.clr, null); active = d.clr; commit(); return; }
+  if (d.slot) { if (/SELECT|OPTION/.test(e.target.tagName)) return; active = d.slot; render(); document.getElementById('q').focus(); return; }
+  if (d.br) { choose(d.br); return; }
+  if (d.scene) { S.scene = d.scene; commit(); return; }
+  if (d.bo) { S.bestOf = +d.bo; resizeSets(S.bestOf); commit(); return; }
+  if (d.cur) { S.cur = +d.cur; active = order().find(x => !slotVal(x)) || ''; commit(); return; }
+  if (d.win) { const [i, t] = d.win.split('-').map(Number); S.sets[i].winner = S.sets[i].winner === t ? -1 : t; commit(); return; }
+  if (d.first !== undefined) { cur().first = +d.first; commit(); return; }
+  if (d.untban) { S.tbans = S.tbans.filter(x => x !== d.untban); commit(); return; }
+  if (d.setmap) { const [i, id] = d.setmap.split('-').map(Number); S.sets[i].map = id; mapQ[i] = ''; commit(); toast(`SET ${i+1}: ${MAP_BY_ID[id].ko}`); return; }
+  if (d.clrmap !== undefined) { S.sets[+d.clrmap].map = null; commit(); return; }
+  switch (d.act) {
+    case 'open': window.open(displayUrl(), 'bsc_display_' + ROOM, 'width=1280,height=760'); setTimeout(() => link.send({type:'state', state:LIVE}), 1200); break;
+    case 'copy': navigator.clipboard.writeText(displayUrl()).then(() => toast('송출 화면 주소를 복사했어요'), () => prompt('송출 화면 주소', displayUrl())); break;
+    case 'pub': publish(); toast('송출 화면에 반영했어요'); break;
+    case 'addtban': active = active === 'tban' ? (order().find(x => !slotVal(x)) || '') : 'tban'; render(); document.getElementById('q').focus(); break;
+    case 'clrset': { const st = cur(); st.bans = [[null,null,null],[null,null,null]]; st.picks = [[null,null,null],[null,null,null]]; active = order()[0]; commit(); break; }
+    case 'reset': if (confirm('경기 정보와 밴픽을 모두 지울까요?')) { S = defaultState(); active = 'ban-0-0'; commit(); } break;
+    case 'newroom': if (confirm('방 코드를 바꾸면 지금 열려 있는 송출 화면은 연결이 끊겨요. 바꿀까요?')) { ROOM = makeRoomCode(); lsSet('bsc-room', ROOM); location.reload(); } break;
+  }
+});
+app.addEventListener('contextmenu', e => { const s = e.target.closest('[data-slot]'); if (s) { e.preventDefault(); setSlot(s.dataset.slot, null); active = s.dataset.slot; commit(); } });
+app.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (t.id === 'q') { search = t.value; renderGrid(); return; }
+  if (d.mq !== undefined) { mapQ[d.mq] = t.value; document.getElementById('mres' + d.mq).innerHTML = mapResults(+d.mq); return; }
+  if (d.f) { S[d.f] = t.value; commit(false); return; }
+  if (d.tn !== undefined) { S.teams[+d.tn].name = t.value; commit(false); return; }
+  if (d.pl) { const [ti, pi] = d.pl.split('-').map(Number); S.teams[ti].players[pi] = t.value; commit(false); return; }
+});
+app.addEventListener('change', e => {
+  const t = e.target, d = t.dataset;
+  if (t.id === 'auto') { auto = t.checked; lsSet('bsc-auto', auto); if (auto) publish(); renderBar(); return; }
+  if (d.pp) { const [ti, i] = d.pp.split('-').map(Number); cur().pp[ti][i] = +t.value; commit(); return; }
+  if (d.tn !== undefined || d.pl) setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') render(); }, 0);
+});
+app.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t.id === 'q' && e.key === 'Enter') { const f = filtered().find(b => active === 'tban' || !S.tbans.includes(b.ko)); if (f) choose(f.ko); }
+  if (t.dataset.mq !== undefined && e.key === 'Enter') { const b = document.querySelector(`#mres${t.dataset.mq} button`); if (b) b.click(); }
+});
+
+connect(); render();
+</script>
+</body>
+</html>
