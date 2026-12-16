@@ -6,19 +6,20 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=8">
+<link rel="stylesheet" href="display.css?v=10">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=8"></script>
+<script src="common.js?v=10"></script>
 </head>
 <body>
-<div id="stage"></div>
+<div id="stage"><div id="scene"></div><div id="fx"></div></div>
 <div id="hint"></div>
 <script>
 const params = new URLSearchParams(location.search);
 const ROOM = cleanRoom(params.get('room'));
-const stage = document.getElementById('stage');
+const stage = document.getElementById('stage'), sceneEl = document.getElementById('scene'), fxEl = document.getElementById('fx');
 const hint = document.getElementById('hint');
 let live = lsGet('bsc-live-' + ROOM, null) || defaultState();
+let liveStr = '', skew = 0;          // skew: 조작 화면 시계와 이 기기 시계의 차이(타이머 보정용)
 let prev = {}, seen = {}, firstDraw = true; // 새로 바뀐 칸에만 등장 애니메이션을 주기 위한 기록
 
 function fit() {
@@ -27,16 +28,16 @@ function fit() {
   stage.style.left = ((innerWidth - 1920 * sc) / 2) + 'px';
   stage.style.top = ((innerHeight - 1080 * sc) / 2) + 'px';
 }
+const fresh = (key, val) => { const f = val != null && val !== '' && val !== -1 && prev[key] !== val; seen[key] = val; return f; };
 
 function mapCard(set, idx, opts = {}) {
   const m = set && set.map ? MAP_BY_ID[set.map] : null;
   const win = set && set.winner >= 0 ? set.winner : -1;
   const cls = ['mc', m ? '' : 'tbd', opts.cur ? 'cur' : '', win === 0 ? 'wa' : win === 1 ? 'wb' : ''].join(' ');
-  const key = 'win' + idx, fresh = win >= 0 && prev[key] !== win; seen[key] = win;
   const body = win >= 0
-    ? `<div class="mc-res ${fresh ? 'pop' : ''}"><b>WIN</b><div class="t">${esc(live.teams[win].name)}</div></div>`
-    : m ? `<img src="${IMG.map(m.id)}" alt="">` : '<span>?</span>';
-  return `<div class="${cls}" ${m ? `style="--mode:${MODES[m.mode].color}"` : ''}>
+    ? `<div class="mc-res ${fresh('win' + idx, win) ? 'pop' : ''}"><b>WIN</b><div class="t">${esc(live.teams[win].name)}</div></div>`
+    : (seen['win' + idx] = -1, m ? `<img src="${IMG.map(m.id)}" alt="" decoding="async">` : '<span>?</span>');
+  return `<div class="${cls}" data-k="${opts.k || 'mc' + idx}" ${m ? `style="--mode:${MODES[m.mode].color}"` : ''}>
     <div class="mc-mode">${m ? `<img src="${IMG.mode(m.mode)}" alt="">` : '<span>?</span>'}</div>
     <div class="mc-set">SET ${idx + 1}</div>
     <div class="mc-img">${body}</div>
@@ -46,7 +47,7 @@ function mapCard(set, idx, opts = {}) {
 
 function header(sub) {
   const [a, b] = seriesScore(live);
-  return `<header class="hd">
+  return `<header class="hd" data-k="hd">
     <div class="hd-l"><div class="hd-title">${esc(live.title)}</div><div class="hd-round">${esc(sub || live.round)}</div></div>
     <div class="hd-c"><div class="hd-bo">${live.bestOf === 1 ? '단판' : 'BEST OF ' + live.bestOf}</div>
       <div class="hd-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div></div>
@@ -54,41 +55,69 @@ function header(sub) {
 }
 
 function renderIntro() {
-  const team = (t, side) => `<section class="tm ${side}">
+  const team = (t, side) => `<section class="tm ${side}" data-k="i-tm${side}">
     <div class="tm-name">${esc(t.name)}</div>
     <ol class="tm-pl">${t.players.map(p => `<li>${esc(p)}</li>`).join('')}</ol>
   </section>`;
   const n = live.sets.length;
   return header() + team(live.teams[0], 'a') + team(live.teams[1], 'b') +
-    `<section class="maps n${n}">${live.sets.map((s, i) => mapCard(s, i, {cur: i === live.cur})).join('')}</section>`;
+    `<section class="maps n${n}" data-k="i-maps" data-r>${live.sets.map((s, i) => mapCard(s, i, {cur: i === live.cur})).join('')}</section>`;
+}
+
+/* 픽 순서(1-2-2-1): 선픽 팀 1 → 상대 2·3 → 선픽 4·5 → 상대 6 */
+function pickOrder(set) {
+  const f = set.first || 0, o = 1 - f, m = {};
+  [[f,0],[o,0],[o,1],[f,1],[f,2],[o,2]].forEach(([t, i], n) => m[`${t}-${i}`] = n + 1);
+  return m;
+}
+let fxQueue = [];
+/* 픽 칸: 고르면 전체 화면 연출이 지나간 뒤 칸 안에서 브롤러가 팀 반대쪽에서 들어오고, 이름은 팀 쪽에 표시 */
+function pickSlot(set, ti, i, ord) {
+  const ko = set.picks[ti][i], t = live.teams[ti];
+  const pn = esc(t.players[set.pp[ti][i]] || '');
+  const k = `pk${i}`, no = ord[`${ti}-${i}`];
+  if (ko) {
+    const isNew = fresh(`pk${live.cur}-${ti}-${i}`, ko), model = IMG.model(ko);
+    if (isNew && !firstDraw) fxQueue.push({ti, ko, pn: t.players[set.pp[ti][i]] || '', no});
+    return `<div class="pk f ${model ? 'hm' : 'nm'} ${isNew ? 'new' : ''}" data-k="${k}">
+      <div class="pk-img">
+        <div class="pk-bg" style="background-image:url('${IMG.pick(ko)}')"></div>
+        ${model ? `<img class="pk-model" src="${model}" alt="" decoding="async">` : `<div class="pk-ic"><img src="${IMG.pick(ko)}" alt=""></div>`}
+        <div class="pk-no">${no}</div>
+      </div>
+      <div class="pk-br"><span>${esc(ko)}</span></div>
+      <div class="pk-pl">${pn}</div>
+    </div>`;
+  }
+  seen[`pk${live.cur}-${ti}-${i}`] = null;
+  const tm = live.timer || {};
+  const timing = tm.on && tm.slot === `pick-${ti}-${i}` && tm.start;
+  return `<div class="pk ${timing ? 'timing' : ''}" data-k="${k}">
+      <div class="pk-img">${timing
+        ? `<div class="pk-no">${no}</div><div class="pk-timer" data-start="${tm.start}" data-sec="${tm.sec}"><div class="tl">PICKING</div><b>${tm.sec}</b><div class="tbar"><i></i></div></div>`
+        : `<div class="pk-ord"><small>PICK</small><b>${no}</b></div>`}</div>
+      <div class="pk-br">&nbsp;</div>
+      <div class="pk-pl">${pn}</div>
+    </div>`;
 }
 
 function renderDraft() {
-  const set = live.sets[live.cur] || newSet();
+  const set = live.sets[live.cur] || newSet(), ord = pickOrder(set);
   const side = ti => {
     const t = live.teams[ti];
-    const picks = set.picks[ti].map((ko, i) => {
-      const pn = t.players[set.pp[ti][i]] || '';
-      const key = `pk${live.cur}-${ti}-${i}`, fresh = ko && prev[key] !== ko; seen[key] = ko;
-      return `<div class="pk ${ko ? 'f' : ''} ${fresh ? 'new' : ''}">
-        <div class="pk-img">${ko ? `<div class="pk-ic"><img src="${IMG.pick(ko)}" alt=""></div>` : '<span>?</span>'}</div>
-        <div class="pk-br">${ko ? esc(ko) : '&nbsp;'}</div>
-        <div class="pk-pl">${esc(pn)}</div>
-      </div>`;
-    }).join('');
-    const bans = set.bans[ti].map((ko, i) => { const key = `bn${live.cur}-${ti}-${i}`, fresh = ko && prev[key] !== ko; seen[key] = ko; return `<div class="bn ${ko ? 'f' : ''} ${fresh ? 'new' : ''}">${ko ? `<img src="${IMG.icon(ko)}" alt="">` : ''}</div>`; }).join('');
-    return `<section class="ds ${ti ? 'b' : 'a'}">
-      <div class="ds-name">${esc(t.name)}</div>
-      <div class="ds-picks">${picks}</div>
-      <div class="ds-bans"><span class="ds-bl">BAN</span>${bans}</div>
+    const bans = set.bans[ti].map((ko, i) => `<div class="bn ${ko ? 'f' : ''} ${fresh(`bn${live.cur}-${ti}-${i}`, ko) ? 'new' : ''}" data-k="bn${i}">${ko ? `<img src="${IMG.icon(ko)}" alt="">` : ''}</div>`).join('');
+    return `<section class="ds ${ti ? 'b' : 'a'}" data-k="d-ds${ti}" data-r>
+      <div class="ds-name" data-k="n"><span>${esc(t.name)}</span>${(set.first || 0) === ti ? '<em class="fp">선픽</em>' : ''}</div>
+      <div class="ds-picks" data-k="p" data-r>${[0, 1, 2].map(i => pickSlot(set, ti, i, ord)).join('')}</div>
+      <div class="ds-bans" data-k="b" data-r><span class="ds-bl" data-k="l">BAN</span>${bans}</div>
     </section>`;
   };
-  const tb = live.tbans.length ? `<div class="tban"><span>대회 밴</span>${live.tbans.map(ko => `<div class="bn f sm"><img src="${IMG.icon(ko)}" alt=""></div>`).join('')}</div>` : '';
-  return header(live.round + ' · 밴픽') + side(0) + `<section class="dc">${mapCard(set, live.cur, {cur: true})}${tb}</section>` + side(1);
+  const tb = live.tbans.length ? `<div class="tban" data-k="tb"><span>대회 밴</span>${live.tbans.map(ko => `<div class="bn f sm"><img src="${IMG.icon(ko)}" alt=""></div>`).join('')}</div>` : '';
+  return header(live.round + ' · 밴픽') + side(0) + `<section class="dc" data-k="d-dc" data-r>${mapCard(set, live.cur, {cur: true, k: 'mc'})}${tb}</section>` + side(1);
 }
 
 function renderStandby() {
-  return header() + `<section class="stb"><div class="stb-t">${esc(live.title)}</div>
+  return header() + `<section class="stb" data-k="s-stb"><div class="stb-t">${esc(live.title)}</div>
     <div class="stb-vs"><span class="a">${esc(live.teams[0].name)}</span><b>VS</b><span class="b">${esc(live.teams[1].name)}</span></div>
     <div class="stb-s">잠시 후 시작합니다</div></section>`;
 }
@@ -97,9 +126,9 @@ function renderStandby() {
 function renderChamp() {
   const w = matchWinner(live);
   if (w < 0 || live.showChamp === false) { seen.champ = -1; return ''; }
-  const fresh = prev.champ !== w; seen.champ = w;
+  const isNew = fresh('champ', w);
   const [a, b] = seriesScore(live);
-  return `<section class="champ ${w ? 'cb' : 'ca'} ${fresh ? 'new' : ''}">
+  return `<section class="champ ${w ? 'cb' : 'ca'} ${isNew ? 'new' : ''}" data-k="champ">
     <div class="ch-bg"></div><div class="ch-band"></div><div class="ch-streak s1"></div><div class="ch-streak s2"></div><div class="ch-streak s3"></div>
     <div class="ch-in">
       <div class="ch-title">${esc(live.title)} · ${esc(live.round)}</div>
@@ -109,18 +138,78 @@ function renderChamp() {
     </div></section>`;
 }
 
+/* ---------- 바뀐 부분만 교체하는 렌더링(재생 중인 애니메이션과 이미지를 그대로 유지) ---------- */
+const normHTML = h => h.replace(/\s(new|pop)(?=["\s])/g, '');
+const tpl = document.createElement('template');
+function patch(oldP, newP) {
+  const olds = new Map(); [...oldP.children].forEach((c, i) => olds.set(c.dataset.k || '#' + i, c));
+  const next = [...newP.children].map((n, i) => {
+    const k = n.dataset.k || '#' + i, o = olds.get(k), h = normHTML(n.outerHTML);
+    if (o && o.tagName === n.tagName) {
+      if (o._h === h) return o;                                   // 그대로 둠
+      if (n.hasAttribute('data-r')) {                              // 안쪽만 비교
+        for (const at of ['class', 'style']) { const v = n.getAttribute(at); if (v == null) o.removeAttribute(at); else if (o.getAttribute(at) !== v) o.setAttribute(at, v); }
+        patch(o, n); o._h = h; return o;
+      }
+    }
+    n._h = h; markKids(n); return n;
+  });
+  next.forEach((n, i) => { if (oldP.children[i] !== n) oldP.insertBefore(n, oldP.children[i] || null); });
+  while (oldP.children.length > next.length) oldP.lastElementChild.remove();
+}
+function markKids(el) { [...el.querySelectorAll('[data-k]')].forEach(c => c._h = normHTML(c.outerHTML)); }
+
 function draw() {
   seen = {};
-  if (firstDraw) prev = {};
-  const html = (live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro()) + renderChamp();
+  let html = (live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro()) + renderChamp();
+  if (firstDraw) html = html.replace(/\s(new|pop)(?=["\s])/g, '');
   stage.className = 'scene-' + live.scene;
-  stage.innerHTML = firstDraw ? html.replace(/ (new|pop)"/g, '"') : html;
+  tpl.innerHTML = html;
+  patch(sceneEl, tpl.content);
   prev = Object.assign({}, prev, seen); firstDraw = false;
+  tickTimers(); runFx();
+}
+
+/* ---------- 픽 전체 화면 연출: 팀 쪽에서 팀 색이 화면을 덮고, 브롤러는 반대쪽에서 등장, 이름은 팀 쪽 ---------- */
+let fxBusy = false;
+function runFx() {
+  if (live.pickFx === false) { fxQueue = []; return; }
+  if (fxBusy || !fxQueue.length) return;
+  const it = fxQueue.shift(); fxBusy = true;
+  const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a';
+  fxEl.innerHTML = `<div class="pfx ${side}">
+    <div class="pfx-panel"></div>
+    <div class="pfx-c">
+      <div class="pfx-bg" style="background-image:url('${IMG.pick(it.ko)}')"></div>
+      ${model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
+      <div class="pfx-txt"><div class="pfx-tag">${esc(live.teams[it.ti].name)} · PICK ${it.no}</div><div class="pfx-name">${esc(it.ko)}</div><div class="pfx-pl">${esc(it.pn)}</div></div>
+    </div></div>`;
+  setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; runFx(); }, 2300);
+}
+
+/* ---------- 픽 타이머: 숫자와 막대만 따로 갱신 ---------- */
+let timerLoop = 0;
+function tickTimers() {
+  const els = sceneEl.querySelectorAll('.pk-timer');
+  if (!els.length) { cancelAnimationFrame(timerLoop); timerLoop = 0; return; }
+  const now = Date.now() - skew;
+  els.forEach(el => {
+    const sec = +el.dataset.sec, rem = Math.max(0, sec - (now - +el.dataset.start) / 1000);
+    const txt = String(Math.ceil(rem));
+    if (el._t !== txt) { el._t = txt; el.querySelector('b').textContent = txt; el.classList.toggle('low', rem <= 5 && rem > 0); el.classList.toggle('out', rem <= 0); }
+    el.querySelector('i').style.transform = `scaleX(${rem / sec})`;
+  });
+  cancelAnimationFrame(timerLoop); timerLoop = requestAnimationFrame(tickTimers);
 }
 
 function onMessage(d) {
   if (!d || typeof d !== 'object') return;
-  if (d.type === 'state' && d.state) { live = d.state; lsSet('bsc-live-' + ROOM, live); draw(); }
+  if (d.type === 'state' && d.state) {
+    if (d.clock) skew = Date.now() - d.clock;
+    const str = JSON.stringify(d.state);
+    if (str === liveStr) return;                                   // 같은 내용이 두 경로로 와도 한 번만 그림
+    liveStr = str; live = d.state; lsSet('bsc-live-' + ROOM, live); draw();
+  }
   if (d.type === '_ready') link.send({type:'hello'});
 }
 let shownStatus = '';
@@ -132,15 +221,22 @@ function onStatus(s) {
   if (s.online && s.peers) onStatus.t = setTimeout(() => hint.style.opacity = 0, 3000);
 }
 
+/* 픽 연출이 끊기지 않게 브롤러 이미지를 미리 받아 둠 */
+function preload() {
+  const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.model(b.ko)]).filter(Boolean);
+  let i = 0; const step = () => { for (let n = 0; n < 6 && i < urls.length; n++, i++) { const im = new Image(); im.decoding = 'async'; im.src = urls[i]; } if (i < urls.length) setTimeout(step, 120); };
+  setTimeout(step, 1500);
+}
+
 let link;
 if (!ROOM) {
-  stage.innerHTML = `<section class="stb"><div class="stb-s">방 코드를 입력하세요</div>
+  sceneEl.innerHTML = `<section class="stb"><div class="stb-s">방 코드를 입력하세요</div>
     <form class="join" onsubmit="event.preventDefault();const c=cleanRoom(this.r.value);if(c)location.href='display.html?room='+c;">
       <input name="r" maxlength="12" autocomplete="off" placeholder="ABC123"><button>입장</button></form></section>`;
 } else {
   link = createLink(ROOM, 'display', onMessage, onStatus);
   link.send({type:'hello'});
-  draw();
+  liveStr = JSON.stringify(live); draw(); preload();
 }
 addEventListener('resize', fit); fit();
 if (ROOM) document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });

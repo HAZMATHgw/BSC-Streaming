@@ -44,9 +44,11 @@ const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 /* 이미지는 이 저장소의 img 폴더에 들어 있어요(원본: Brawlify CDN, github.com/Brawlify/CDN).
    3D 모델이 없는 신규 브롤러가 있어 픽 화면은 모두 플레이어 아이콘으로 통일했어요.
    학교·공공 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. */
+const NO_MODEL = new Set([107,108,109,110,111,112,113].map(n => 16000000 + n)); // 3D 모델이 아직 없는 브롤러
 const IMG = {
   icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
-  pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 픽 화면: 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
+  pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
+  model: ko => { const b = BR_BY_KO[ko]; return b && !NO_MODEL.has(b.id) ? `img/m/${b.id}.webp` : ''; },   // 3D 모델(없으면 '')
   map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
   mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };
@@ -70,7 +72,7 @@ function defaultState() {
   const sets = [newSet(), newSet(), newSet()];
   return {v:2, title:'교내 브롤스타즈 대회', round:'8강 1경기', bestOf:3, scene:'intro',
     teams:[{name:'TEAM A', players:['선수 1','선수 2','선수 3']},{name:'TEAM B', players:['선수 1','선수 2','선수 3']}],
-    sets, cur:0, tbans:['선더 프로그','레이','루비']};
+    sets, cur:0, tbans:['선더 프로그','레이','루비'], timer:{on:true, sec:30, slot:null, start:0}};
 }
 function winsNeeded(bo) { return Math.floor(bo / 2) + 1; }   // 단판 1, 3판 2선, 5판 3선, 7판 4선
 function matchWinner(s) { const [a, b] = seriesScore(s), n = winsNeeded(s.bestOf); return a >= n ? 0 : b >= n ? 1 : -1; }
