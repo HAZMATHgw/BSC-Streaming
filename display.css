@@ -206,10 +206,10 @@ img{display:block}
   background:linear-gradient(160deg,#fff,var(--tc) 40%,var(--tc2));
   clip-path:polygon(34px 0,100% 0,100% calc(100% - 34px),calc(100% - 34px) 100%,0 100%,0 34px);animation:cheer var(--fx,3.4s) cubic-bezier(.3,.7,.3,1) both}
 .pfx-ic img{width:100%;height:100%;object-fit:cover;clip-path:polygon(28px 0,100% 0,100% calc(100% - 28px),calc(100% - 28px) 100%,0 100%,0 28px)}
-/* 승리 애니메이션(Supercell 팬킷 GIF → 스프라이트 시트): 캐릭터 높이 통일, 반대편에서 들어옴 */
+/* 승리 애니메이션(3D 모델 승리 모션 → 스프라이트 시트): 키·발 위치 통일, 반대편에서 들어옴 */
 .pfx-win{position:absolute;inset:0;animation:winIn var(--fx,3.4s) cubic-bezier(.2,.8,.25,1) both}
-.pfx-sp{position:absolute;left:50%;bottom:0;background-repeat:no-repeat;transform-origin:50% 100%;
-  transform:translateX(-50%) scale(var(--s,1.75));filter:drop-shadow(0 14px 16px rgba(0,0,0,.45))}
+.pfx-sp{position:absolute;display:block;
+  filter:drop-shadow(0 14px 16px rgba(0,0,0,.45))}
 @keyframes winIn{0%,10%{opacity:0;transform:translateX(calc(var(--d) * 260px))}22%{opacity:1;transform:translateX(0)}86%{opacity:1;transform:translateX(0)}96%,100%{opacity:0;transform:translateX(calc(var(--d) * -120px))}}
 /* 글자: 팀 쪽 */
 .pfx-txt{position:absolute;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;animation:pfxTxt var(--fx,3.4s) cubic-bezier(.2,.9,.25,1) both}
