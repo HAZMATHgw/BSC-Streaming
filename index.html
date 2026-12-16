@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=6"></script>
+<script src="common.js?v=7"></script>
 <style>
 :root{--bg:#07090f;--panel:#111624;--panel2:#182033;--line:#283350;--txt:#eef2ff;--mut:#8592b3;--y:#ffd21f;--a:#2b7bff;--b:#ff3a4c;--ban:#ff2d3d;
   --ko:'Black Han Sans','Noto Sans KR',sans-serif;--num:'Lilita One','Black Han Sans',sans-serif}
@@ -88,6 +88,13 @@ input[type=text]:focus{border-color:var(--y)}
 .chip img{width:24px;height:24px}
 .chip button{background:none;border:0;color:#f88;cursor:pointer;font-weight:900}
 .tgt{font-size:13px;color:var(--y);font-weight:700}
+
+.lobby{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.lb-t{font-family:var(--ko);font-size:44px;background:var(--y);color:#000;padding:12px 48px;clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%)}
+.lb-s{color:var(--mut);font-size:15px}
+.lb-row{display:flex;gap:8px;justify-content:center}
+.lb-row input{width:300px;font-family:var(--num);font-size:34px;letter-spacing:8px;text-align:center;text-transform:uppercase;padding:10px}
+.lb-row .btn.y{font-size:20px;padding:0 28px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:2px solid var(--y);padding:10px 18px;font-weight:700;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -98,8 +105,8 @@ input[type=text]:focus{border-color:var(--y)}
 <script>
 /* 방 코드: 같은 코드를 쓰는 조작 화면과 송출 화면끼리만 연결돼요. 주소 뒤 ?room=코드 로 바로 들어갈 수 있어요. */
 const URL_ROOM = cleanRoom(new URLSearchParams(location.search).get('room'));
-let ROOM = URL_ROOM || lsGet('bsc-room', '') || makeRoomCode(); lsSet('bsc-room', ROOM);
-if (!URL_ROOM) history.replaceState(null, '', '?room=' + ROOM);
+const LAST_ROOM = lsGet('bsc-room', '');
+let ROOM = URL_ROOM; if (ROOM) lsSet('bsc-room', ROOM);
 const WORK_KEY = 'bsc-work-' + ROOM;
 let S = lsGet(WORK_KEY, null) || lsGet('bsc-live-' + ROOM, null); if (!S || S.v !== 2) S = defaultState();
 let LIVE = lsGet('bsc-live-' + ROOM, null) || clone(S);
@@ -117,15 +124,21 @@ function connect(){
   link = createLink(ROOM, 'control', msg => {
     if (!msg) return;
     if (msg.type === '_ready') { link.send({type:'hello'}); return; }   // 들어오자마자 같은 방의 현재 상태를 받아와요
-    if (msg.type === 'hello') { localPeer = Date.now(); link.send({type:'state', state:LIVE}); renderBar(); return; }
-    if (msg.type === 'state' && msg.state && msg.state.v === 2) {         // 같은 방의 다른 조작 화면이 바꾼 내용
+    if (msg.type === 'hello') { localPeer = Date.now(); link.send({type:'work', state:S}); link.send({type:'state', state:LIVE}); renderBar(); return; }
+    // 같은 방의 다른 조작 화면이 입력한 내용(작업 중인 상태) → 이 화면에도 그대로 반영
+    if (msg.type === 'work' && msg.state && msg.state.v === 2) {
+      if (JSON.stringify(msg.state) === JSON.stringify(S)) return;
+      S = clone(msg.state); if (S.cur >= S.sets.length) S.cur = 0; lsSet(WORK_KEY, S); render(); return;
+    }
+    // 송출 화면에 나간 상태
+    if (msg.type === 'state' && msg.state && msg.state.v === 2) {
       if (JSON.stringify(msg.state) === JSON.stringify(LIVE)) return;
-      S = clone(msg.state); LIVE = clone(msg.state); lsSet(WORK_KEY, S); lsSet('bsc-live-' + ROOM, LIVE); render();
+      LIVE = clone(msg.state); lsSet('bsc-live-' + ROOM, LIVE); renderBar();
     }
   }, s => { net = s; renderBar(); });
 }
 function publish(){ LIVE = clone(S); lsSet('bsc-live-' + ROOM, LIVE); link.send({type:'state', state:LIVE}); }
-function commit(full){ lsSet(WORK_KEY, S); if (auto) publish(); if (full !== false) render(); else renderBar(); }
+function commit(full){ lsSet(WORK_KEY, S); link.send({type:'work', state:S}); if (auto) publish(); if (full !== false) render(); else renderBar(); }
 setInterval(() => link && link.send({type:'state', state:LIVE}), 15000);
 
 /* ---------- 밴픽 ---------- */
@@ -302,7 +315,20 @@ app.addEventListener('keydown', e => {
   if (t.dataset.mq !== undefined && e.key === 'Enter') { const b = document.querySelector(`#mres${t.dataset.mq} button`); if (b) b.click(); }
 });
 
-connect(); render();
+if (ROOM) { connect(); render(); }
+else {
+  document.title = '방 입장 · 브롤스타즈 대회 송출';
+  app.innerHTML = `<div class="lobby"><div class="lb-t">대회 송출 조작</div>
+    <div class="lb-s">방 코드를 입력하면 그 방에 들어가 다른 사람과 함께 조작할 수 있어요.</div>
+    <div class="lb-row"><input type="text" id="lobbycode" maxlength="12" placeholder="방 코드" autocomplete="off"><button class="btn y" data-act="lobbyjoin">입장</button></div>
+    <div class="lb-row">${LAST_ROOM ? `<button class="btn" data-act="lobbylast">최근 방 ${esc(LAST_ROOM)}로 입장</button>` : ''}<button class="btn" data-act="lobbynew">새 방 만들기</button></div></div>`;
+  app.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (!a) return;
+    if (a.dataset.act === 'lobbyjoin') goRoom(document.getElementById('lobbycode').value);
+    if (a.dataset.act === 'lobbylast') goRoom(LAST_ROOM);
+    if (a.dataset.act === 'lobbynew') goRoom(makeRoomCode()); }, true);
+  document.getElementById('lobbycode').addEventListener('keydown', e => { if (e.key === 'Enter') goRoom(e.target.value); });
+  document.getElementById('lobbycode').focus();
+}
 </script>
 </body>
 </html>
