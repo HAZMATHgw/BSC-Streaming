@@ -42,16 +42,11 @@ const BR_BY_KO = Object.fromEntries(BRAWLERS.map(b => [b.ko, b]));
 const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 
 /* 이미지는 이 저장소의 img 폴더에 들어 있어요(원본: Brawlify CDN, github.com/Brawlify/CDN).
+   3D 모델이 없는 신규 브롤러가 있어 픽 화면은 모두 플레이어 아이콘으로 통일했어요.
    학교·공공 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. */
-const ICON_ONLY = new Set([107,108,109,110].map(n => 16000000 + n));   // 3D 모델이 없어 플레이어 아이콘으로 보여주는 브롤러(노리, 웬디, 코스모, 빈스)
-const PORTRAIT_ONLY = new Set([111,112,113].map(n => 16000000 + n));     // 3D 모델이 없어 초상화로 보여주는 브롤러(선더 프로그, 레이, 루비)
 const IMG = {
   icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
-  model: ko => { const b = BR_BY_KO[ko]; if (!b) return '';
-    if (ICON_ONLY.has(b.id)) return `img/m/i${b.id}.webp`;
-    if (PORTRAIT_ONLY.has(b.id)) return `img/m/p${b.id}.webp`;
-    return `img/m/${b.id}.webp`; },
-  pickClass: ko => { const b = BR_BY_KO[ko]; return !b ? '' : ICON_ONLY.has(b.id) ? 'ic' : PORTRAIT_ONLY.has(b.id) ? 'pt' : ''; },
+  pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 픽 화면: 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
   map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
   mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };

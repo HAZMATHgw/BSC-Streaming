@@ -6,9 +6,9 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=4">
+<link rel="stylesheet" href="display.css?v=5">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=4"></script>
+<script src="common.js?v=5"></script>
 </head>
 <body>
 <div id="stage"></div>
@@ -19,6 +19,7 @@ const ROOM = (params.get('room') || lsGet('bsc-room', '') || '').toUpperCase();
 const stage = document.getElementById('stage');
 const hint = document.getElementById('hint');
 let live = lsGet('bsc-live-' + ROOM, null) || defaultState();
+let prev = {}, seen = {}, firstDraw = true; // 새로 바뀐 칸에만 등장 애니메이션을 주기 위한 기록
 
 function fit() {
   const sc = Math.min(innerWidth / 1920, innerHeight / 1080);
@@ -31,12 +32,15 @@ function mapCard(set, idx, opts = {}) {
   const m = set && set.map ? MAP_BY_ID[set.map] : null;
   const win = set && set.winner >= 0 ? set.winner : -1;
   const cls = ['mc', m ? '' : 'tbd', opts.cur ? 'cur' : '', win === 0 ? 'wa' : win === 1 ? 'wb' : ''].join(' ');
+  const key = 'win' + idx, fresh = win >= 0 && prev[key] !== win; seen[key] = win;
+  const body = win >= 0
+    ? `<div class="mc-res ${fresh ? 'pop' : ''}"><b>WIN</b><div class="t">${esc(live.teams[win].name)}</div></div>`
+    : m ? `<img src="${IMG.map(m.id)}" alt="">` : '<span>?</span>';
   return `<div class="${cls}" ${m ? `style="--mode:${MODES[m.mode].color}"` : ''}>
     <div class="mc-mode">${m ? `<img src="${IMG.mode(m.mode)}" alt="">` : '<span>?</span>'}</div>
     <div class="mc-set">SET ${idx + 1}</div>
-    <div class="mc-img">${m ? `<img src="${IMG.map(m.id)}" alt="">` : '<span>?</span>'}</div>
+    <div class="mc-img">${body}</div>
     <div class="mc-name">${m ? esc(m.ko) : '미정'}</div>
-    ${win >= 0 ? `<div class="mc-win">${esc(live.teams[win].name)} 승</div>` : ''}
   </div>`;
 }
 
@@ -65,13 +69,14 @@ function renderDraft() {
     const t = live.teams[ti];
     const picks = set.picks[ti].map((ko, i) => {
       const pn = t.players[set.pp[ti][i]] || '';
-      return `<div class="pk ${ko ? 'f' : ''}">
-        <div class="pk-img">${ko ? `<img src="${IMG.model(ko)}" alt="" class="${IMG.pickClass(ko)}">` : '<span>?</span>'}</div>
+      const key = `pk${live.cur}-${ti}-${i}`, fresh = ko && prev[key] !== ko; seen[key] = ko;
+      return `<div class="pk ${ko ? 'f' : ''} ${fresh ? 'new' : ''}">
+        <div class="pk-img">${ko ? `<div class="pk-ic"><img src="${IMG.pick(ko)}" alt=""></div>` : '<span>?</span>'}</div>
         <div class="pk-br">${ko ? esc(ko) : '&nbsp;'}</div>
         <div class="pk-pl">${esc(pn)}</div>
       </div>`;
     }).join('');
-    const bans = set.bans[ti].map(ko => `<div class="bn ${ko ? 'f' : ''}">${ko ? `<img src="${IMG.icon(ko)}" alt="">` : ''}</div>`).join('');
+    const bans = set.bans[ti].map((ko, i) => { const key = `bn${live.cur}-${ti}-${i}`, fresh = ko && prev[key] !== ko; seen[key] = ko; return `<div class="bn ${ko ? 'f' : ''} ${fresh ? 'new' : ''}">${ko ? `<img src="${IMG.icon(ko)}" alt="">` : ''}</div>`; }).join('');
     return `<section class="ds ${ti ? 'b' : 'a'}">
       <div class="ds-name">${esc(t.name)}</div>
       <div class="ds-picks">${picks}</div>
@@ -89,8 +94,12 @@ function renderStandby() {
 }
 
 function draw() {
+  seen = {};
+  if (firstDraw) prev = {};
+  const html = live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro();
   stage.className = 'scene-' + live.scene;
-  stage.innerHTML = live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro();
+  stage.innerHTML = firstDraw ? html.replace(/ (new|pop)"/g, '"') : html;
+  prev = Object.assign({}, prev, seen); firstDraw = false;
 }
 
 function onMessage(d) {

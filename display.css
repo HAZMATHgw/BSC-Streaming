@@ -42,6 +42,14 @@ img{display:block}
 .mc-img{position:relative;aspect-ratio:690/1050;background:#030509;overflow:hidden;border-top:3px solid var(--mode);border-bottom:3px solid var(--mode)}
 .mc-img::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 36px rgba(0,0,0,.65)}
 .mc-img img{width:100%;height:100%;object-fit:contain}
+.mc-res{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:0 10px}
+.mc.wa .mc-res{background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,transparent 3px 22px),linear-gradient(180deg,var(--a),var(--a2))}
+.mc.wb .mc-res{background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,transparent 3px 22px),linear-gradient(180deg,var(--b),var(--b2))}
+.mc-res b{font-family:var(--num);font-weight:400;font-size:64px;letter-spacing:6px;line-height:1;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.3)}
+.mc-res .t{font-family:var(--ko);font-size:34px;line-height:1.15;color:#fff;word-break:keep-all;max-width:100%}
+.maps.n5 .mc-res b{font-size:44px}.maps.n5 .mc-res .t{font-size:24px}
+.mc-res.pop{animation:resIn .5s cubic-bezier(.2,1.2,.4,1) both}
+@keyframes resIn{0%{clip-path:inset(50% 0 50% 0)}100%{clip-path:inset(0 0 0 0)}}
 .mc-img span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--num);font-size:90px;color:#1b243c}
 .tbd .mc-img{background:repeating-linear-gradient(-45deg,#0c1220 0 12px,#070a12 12px 24px)}
 .mc-name{font-family:var(--ko);font-size:34px;text-align:center;padding:14px 8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -94,11 +102,35 @@ img{display:block}
 .ds.a .pk.f{border-color:var(--a);box-shadow:inset 0 3px 0 var(--a)}
 .ds.b .pk.f{border-color:var(--b);box-shadow:inset 0 3px 0 var(--b)}
 .pk-img{flex:1;position:relative;overflow:hidden;background:linear-gradient(180deg,#162038 0%,#080c16 100%)}
-.pk-img img{position:absolute;left:6%;right:6%;top:6%;bottom:0;width:88%;height:94%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 12px 16px rgba(0,0,0,.65))}
-.pk-img img.ic{left:7%;right:auto;top:auto;bottom:11%;width:86%;height:auto;aspect-ratio:1;object-fit:cover;filter:none;border:4px solid rgba(255,255,255,.85);box-shadow:0 12px 22px rgba(0,0,0,.55);clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
-.pk-img img.pt{inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%;filter:none}
-.ds.a .pk.f .pk-img{background:linear-gradient(180deg,rgba(43,123,255,.28) 0%,rgba(22,74,168,.12) 55%,#060911 100%)}
-.ds.b .pk.f .pk-img{background:linear-gradient(180deg,rgba(255,58,76,.28) 0%,rgba(163,24,42,.12) 55%,#0a060c 100%)}
+.ds.a{--tc:var(--a);--tc2:var(--a2)}.ds.b{--tc:var(--b);--tc2:var(--b2)}
+.ds .pk.f .pk-img{background:
+    repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 2px,transparent 2px 18px),
+    linear-gradient(180deg,color-mix(in srgb,var(--tc) 30%,transparent) 0%,color-mix(in srgb,var(--tc2) 14%,transparent) 55%,#060911 100%)}
+/* 플레이어 아이콘: 원본의 검은 바깥 테두리는 잘라냈고, 여기서 팀 색 테두리를 새로 둘러요 */
+.pk-ic{position:absolute;left:50%;top:47%;width:84%;aspect-ratio:1;transform:translate(-50%,-50%);padding:4px;
+  background:linear-gradient(160deg,#fff 0%,var(--tc) 38%,var(--tc2) 100%);
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+  filter:drop-shadow(0 14px 18px rgba(0,0,0,.6));animation:idle 3.6s ease-in-out infinite}
+.pk-ic img{width:100%;height:100%;object-fit:cover;clip-path:polygon(13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%,0 13px)}
+.pk-ic::after{content:'';position:absolute;inset:4px;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.38) 50%,transparent 65%) no-repeat;background-size:250% 100%;background-position:150% 0;
+  clip-path:polygon(13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%,0 13px);animation:sheen 5s ease-in-out infinite}
+.ds .pk:nth-child(2) .pk-ic{animation-delay:-1.2s}.ds .pk:nth-child(3) .pk-ic{animation-delay:-2.4s}
+.ds .pk:nth-child(2) .pk-ic::after{animation-delay:1.6s}.ds .pk:nth-child(3) .pk-ic::after{animation-delay:3.2s}
+@keyframes idle{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,calc(-50% - 7px))}}
+@keyframes sheen{0%,70%{background-position:150% 0}100%{background-position:-60% 0}}
+/* 새로 고른 픽 등장 */
+.pk.new .pk-ic{animation:pickIn .55s cubic-bezier(.2,1.3,.4,1) both,idle 3.6s ease-in-out .55s infinite}
+.pk.new .pk-img::after{content:'';position:absolute;inset:0;background:var(--tc);mix-blend-mode:screen;animation:flash .6s ease-out both;pointer-events:none}
+.pk.new .pk-br{animation:barIn .4s .15s ease-out both}
+@keyframes pickIn{0%{opacity:0;transform:translate(-50%,calc(-50% + 60px)) scale(.7)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes flash{0%{opacity:.85}100%{opacity:0}}
+@keyframes barIn{0%{clip-path:inset(0 50% 0 50%)}100%{clip-path:inset(0 0 0 0)}}
+/* 새로 들어온 밴 */
+.bn.new img{animation:banImg .5s ease-out both}
+.bn.new::after{animation:slash .35s .25s ease-out both}
+@keyframes banImg{0%{transform:scale(1.35);filter:none}100%{transform:scale(1)}}
+@keyframes slash{0%{clip-path:inset(0 100% 100% 0)}100%{clip-path:inset(0 0 0 0)}}
 .pk-img span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--num);font-size:110px;color:#1b243c}
 .pk:not(.f) .pk-img{background:repeating-linear-gradient(-45deg,#0c1220 0 12px,#070a12 12px 24px)}
 .pk-br{height:70px;display:flex;align-items:center;justify-content:center;background:#04060b;font-family:var(--ko);font-size:36px;white-space:nowrap;overflow:hidden;padding:0 8px;
