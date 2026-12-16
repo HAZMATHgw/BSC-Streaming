@@ -47,12 +47,12 @@ const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 /* 승리 애니메이션: mv.brawlstars.top 3D 모델의 승리 모션을 25fps로 녹화한 시트(img/w/<id>.webp)와 프레임 정보(img/w/<id>.json)가 있는 브롤러(id-16000000) */
 const WIN = new Set([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110]);
 const NO_MODEL = new Set([111,112,113].map(n => 16000000 + n)); // 3D 모델이 없는 브롤러(대회 전체 밴이라 픽 연출이 나오지 않음)
-const WIN_JV = {108:15, 109:15};   // 프레임 정보를 바꾼 브롤러만 캐시 번호를 올림(웬디·코스모: 뒷모습·뒤집힌 앞부분을 잘라 냄)
+const WIN_JV = {108:15, 109:15, 74:16, 78:16};   // 모션 파일을 바꾼 브롤러만 캐시 번호를 올림(웬디·코스모: 뒷모습·뒤집힌 앞부분을 잘라 냄, 찰리: 줄만 보이던 앞부분을 잘라 냄, 멜로디: 다시 녹화)
 const IMG = {
   icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
   pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
   model: ko => { const b = BR_BY_KO[ko]; return b && !NO_MODEL.has(b.id) ? `img/m/${b.id}.webp` : ''; },   // 3D 모델(없으면 '')
-  win: ko => { const b = BR_BY_KO[ko], m = b && WIN.has(b.id - 16000000); return m ? {src:`img/w/${b.id}.webp?v=14`, json:`img/w/${b.id}.json?v=${WIN_JV[b.id - 16000000] || 14}`} : null; },
+  win: ko => { const b = BR_BY_KO[ko], m = b && WIN.has(b.id - 16000000); return m ? {src:`img/w/${b.id}.webp?v=${WIN_JV[b.id - 16000000] || 14}`, json:`img/w/${b.id}.json?v=${WIN_JV[b.id - 16000000] || 14}`} : null; },
   map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
   mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };
