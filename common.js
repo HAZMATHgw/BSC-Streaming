@@ -75,11 +75,12 @@ function defaultState() {
 function seriesScore(s) { let a = 0, b = 0; s.sets.forEach(x => { if (x.winner === 0) a++; if (x.winner === 1) b++; }); return [a, b]; }
 
 /* ---------- 기기 간 연결: Supabase Realtime + 같은 기기 BroadcastChannel ---------- */
+function cleanRoom(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
 function makeRoomCode() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
 function createLink(room, role, onMessage, onStatus) {
   const me = role + '-' + Math.random().toString(36).slice(2, 8);
-  let bc = null, ch = null, online = false, peers = 0;
-  const status = () => onStatus && onStatus({online, peers});
+  let bc = null, ch = null, online = false, peers = 0, controls = 0;
+  const status = () => onStatus && onStatus({online, peers, controls});
   try { bc = new BroadcastChannel('bsc-' + room); bc.onmessage = e => onMessage(e.data); } catch (e) {}
   if (window.supabase && window.supabase.createClient) {
     try {
@@ -87,8 +88,9 @@ function createLink(room, role, onMessage, onStatus) {
       ch = sb.channel('bsc-' + room, {config:{broadcast:{self:false}, presence:{key:me}}});
       ch.on('broadcast', {event:'msg'}, ({payload}) => onMessage(payload));
       ch.on('presence', {event:'sync'}, () => {
-        const st = ch.presenceState(); const other = role === 'control' ? 'display' : 'control';
-        peers = Object.values(st).flat().filter(p => p.role === other).length; status();
+        const all = Object.values(ch.presenceState()).flat(); const other = role === 'control' ? 'display' : 'control';
+        peers = all.filter(p => p.role === other).length;
+        controls = all.filter(p => p.role === 'control').length - (role === 'control' ? 1 : 0); status();
       });
       ch.subscribe(async s => {
         online = s === 'SUBSCRIBED'; status();

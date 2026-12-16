@@ -162,3 +162,8 @@ img{display:block}
 .stb-vs b{font-family:var(--num);font-weight:400;color:var(--y);font-size:72px}
 .stb-vs .a{color:#7cb0ff}.stb-vs .b{color:#ff8f9a}
 .stb-s{font-family:var(--ko);font-size:36px;color:var(--mut)}
+
+/* 방 코드 입력 */
+.join{display:flex;gap:0}
+.join input{width:420px;height:110px;background:#05070d;border:3px solid var(--y);color:#fff;font-family:var(--num);font-size:64px;letter-spacing:12px;text-align:center;text-transform:uppercase;outline:none}
+.join button{height:110px;padding:0 44px;background:var(--y);border:0;color:#000;font-family:var(--ko);font-size:44px;cursor:pointer}

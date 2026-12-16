@@ -6,16 +6,16 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=5">
+<link rel="stylesheet" href="display.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=5"></script>
+<script src="common.js?v=6"></script>
 </head>
 <body>
 <div id="stage"></div>
 <div id="hint"></div>
 <script>
 const params = new URLSearchParams(location.search);
-const ROOM = (params.get('room') || lsGet('bsc-room', '') || '').toUpperCase();
+const ROOM = cleanRoom(params.get('room'));
 const stage = document.getElementById('stage');
 const hint = document.getElementById('hint');
 let live = lsGet('bsc-live-' + ROOM, null) || defaultState();
@@ -118,14 +118,16 @@ function onStatus(s) {
 
 let link;
 if (!ROOM) {
-  stage.innerHTML = '<section class="stb"><div class="stb-s">주소에 방 코드가 없어요. 조작 화면의 “송출 화면 주소”로 열어 주세요.</div></section>';
+  stage.innerHTML = `<section class="stb"><div class="stb-s">방 코드를 입력하세요</div>
+    <form class="join" onsubmit="event.preventDefault();const c=cleanRoom(this.r.value);if(c)location.href='display.html?room='+c;">
+      <input name="r" maxlength="12" autocomplete="off" placeholder="ABC123"><button>입장</button></form></section>`;
 } else {
   link = createLink(ROOM, 'display', onMessage, onStatus);
   link.send({type:'hello'});
   draw();
 }
 addEventListener('resize', fit); fit();
-document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
+if (ROOM) document.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); });
 </script>
 </body>
 </html>
