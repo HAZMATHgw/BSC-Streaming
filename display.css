@@ -167,3 +167,47 @@ img{display:block}
 .join{display:flex;gap:0}
 .join input{width:420px;height:110px;background:#05070d;border:3px solid var(--y);color:#fff;font-family:var(--num);font-size:64px;letter-spacing:12px;text-align:center;text-transform:uppercase;outline:none}
 .join button{height:110px;padding:0 44px;background:var(--y);border:0;color:#000;font-family:var(--ko);font-size:44px;cursor:pointer}
+
+/* 7세트 */
+.maps.n7{left:400px;right:400px;gap:10px}
+.maps.n7 .mc-name{font-size:19px;padding:10px 4px 12px}.maps.n7 .mc-set{font-size:19px;letter-spacing:1px;margin-top:32px}
+.maps.n7 .mc-mode{width:56px;height:56px;top:-30px}.maps.n7 .mc-mode img{width:42px;height:42px}
+.maps.n7 .mc-res b{font-size:32px;letter-spacing:2px}.maps.n7 .mc-res .t{font-size:18px}
+.maps.n7 .mc-img span{font-size:56px}
+.scene-intro:has(.maps.n7) .tm{width:330px}
+.scene-intro:has(.maps.n7) .tm-name{font-size:46px;height:100px;padding:0 24px}
+.scene-intro:has(.maps.n7) .tm-pl li{font-size:38px;height:104px;padding:0 18px;gap:14px}
+
+/* ---------- 경기 승리 연출 ---------- */
+.champ{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;--tc:var(--a);--tc2:var(--a2)}
+.champ.cb{--tc:var(--b);--tc2:var(--b2)}
+.ch-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--tc) 35%,transparent),rgba(3,5,10,.94) 70%)}
+.ch-band{position:absolute;left:-10%;right:-10%;top:50%;height:520px;transform:translateY(-50%) skewY(-6deg);
+  background:repeating-linear-gradient(135deg,rgba(255,255,255,.06) 0 4px,transparent 4px 34px),linear-gradient(90deg,var(--tc2),var(--tc) 50%,var(--tc2));
+  border-top:10px solid var(--y);border-bottom:10px solid var(--y);box-shadow:0 0 120px color-mix(in srgb,var(--tc) 60%,transparent)}
+.ch-streak{position:absolute;height:6px;width:900px;background:linear-gradient(90deg,transparent,#fff,transparent);opacity:.7;transform:rotate(-6deg)}
+.ch-streak.s1{top:300px;left:-900px;animation:streak 2.8s linear infinite}
+.ch-streak.s2{top:640px;left:-900px;animation:streak 3.4s .9s linear infinite}
+.ch-streak.s3{top:820px;left:-900px;height:4px;animation:streak 3s 1.7s linear infinite}
+.ch-in{position:relative;text-align:center;display:flex;flex-direction:column;align-items:center}
+.ch-title{font-family:var(--ko);font-size:34px;color:#000;background:var(--y);padding:8px 34px;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%);margin-bottom:22px}
+.ch-name{font-family:var(--ko);font-size:150px;line-height:1.05;color:#fff;text-shadow:0 8px 0 rgba(0,0,0,.35),0 0 50px rgba(255,255,255,.25);max-width:1700px;word-break:keep-all}
+.ch-win{font-family:var(--num);font-size:230px;line-height:.9;letter-spacing:22px;color:var(--y);text-shadow:0 10px 0 #000,0 0 60px rgba(255,210,31,.5);margin-top:6px}
+.ch-score{display:flex;align-items:center;gap:26px;margin-top:22px;font-family:var(--num);font-size:72px;line-height:1;background:#000;padding:10px 40px}
+.ch-score .a{color:#7cb0ff}.ch-score .b{color:#ff8f9a}.ch-score i{width:34px;height:7px;background:var(--y);transform:skewX(-28deg)}
+@keyframes streak{0%{transform:translateX(0) rotate(-6deg)}100%{transform:translateX(3000px) rotate(-6deg)}}
+/* 처음 나타날 때 */
+.champ.new .ch-bg{animation:chFade .5s ease-out both}
+.champ.new .ch-band{animation:chBand .6s .2s cubic-bezier(.2,1,.3,1) both}
+.champ.new .ch-title{animation:chDrop .5s .7s ease-out both}
+.champ.new .ch-name{animation:chName .7s .8s cubic-bezier(.2,1.25,.4,1) both}
+.champ.new .ch-win{animation:chWin .8s 1.25s cubic-bezier(.15,1.6,.4,1) both}
+.champ.new .ch-score{animation:chDrop .5s 1.8s ease-out both}
+.champ .ch-win{animation:winPulse 2.4s 2.2s ease-in-out infinite}
+.champ.new .ch-win{animation:chWin .8s 1.25s cubic-bezier(.15,1.6,.4,1) both,winPulse 2.4s 2.2s ease-in-out infinite}
+@keyframes chFade{0%{opacity:0}100%{opacity:1}}
+@keyframes chBand{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+@keyframes chDrop{0%{opacity:0;transform:translateY(-30px)}100%{opacity:1;transform:none}}
+@keyframes chName{0%{opacity:0;transform:translateY(80px) scale(.8)}100%{opacity:1;transform:none}}
+@keyframes chWin{0%{opacity:0;transform:scale(2.6)}60%{opacity:1;transform:scale(.92)}100%{transform:scale(1)}}
+@keyframes winPulse{0%,100%{text-shadow:0 10px 0 #000,0 0 60px rgba(255,210,31,.5)}50%{text-shadow:0 10px 0 #000,0 0 110px rgba(255,210,31,.95)}}

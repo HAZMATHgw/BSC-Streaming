@@ -72,6 +72,8 @@ function defaultState() {
     teams:[{name:'TEAM A', players:['선수 1','선수 2','선수 3']},{name:'TEAM B', players:['선수 1','선수 2','선수 3']}],
     sets, cur:0, tbans:['선더 프로그','레이','루비']};
 }
+function winsNeeded(bo) { return Math.floor(bo / 2) + 1; }   // 단판 1, 3판 2선, 5판 3선, 7판 4선
+function matchWinner(s) { const [a, b] = seriesScore(s), n = winsNeeded(s.bestOf); return a >= n ? 0 : b >= n ? 1 : -1; }
 function seriesScore(s) { let a = 0, b = 0; s.sets.forEach(x => { if (x.winner === 0) a++; if (x.winner === 1) b++; }); return [a, b]; }
 
 /* ---------- 기기 간 연결: Supabase Realtime + 같은 기기 BroadcastChannel ---------- */

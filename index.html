@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=7"></script>
+<script src="common.js?v=8"></script>
 <style>
 :root{--bg:#07090f;--panel:#111624;--panel2:#182033;--line:#283350;--txt:#eef2ff;--mut:#8592b3;--y:#ffd21f;--a:#2b7bff;--b:#ff3a4c;--ban:#ff2d3d;
   --ko:'Black Han Sans','Noto Sans KR',sans-serif;--num:'Lilita One','Black Han Sans',sans-serif}
@@ -91,10 +91,15 @@ input[type=text]:focus{border-color:var(--y)}
 
 .lobby{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
 .lb-t{font-family:var(--ko);font-size:44px;background:var(--y);color:#000;padding:12px 48px;clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%)}
-.lb-s{color:var(--mut);font-size:15px}
+.lb-s{color:var(--mut);font-size:14px;line-height:1.6}
+.lb-cards{display:flex;gap:18px;margin-top:10px}
+.lb-card{width:400px;min-height:250px;background:var(--panel);border:2px solid var(--line);border-top:5px solid var(--y);padding:22px;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:space-between}
+.lb-h{font-family:var(--ko);font-size:28px}
+.lb-big{font-size:22px;padding:14px 40px}
 .lb-row{display:flex;gap:8px;justify-content:center}
-.lb-row input{width:300px;font-family:var(--num);font-size:34px;letter-spacing:8px;text-align:center;text-transform:uppercase;padding:10px}
+.lb-row input{width:230px;font-family:var(--num);font-size:34px;letter-spacing:8px;text-align:center;text-transform:uppercase;padding:10px}
 .lb-row .btn.y{font-size:20px;padding:0 28px}
+.champ-badge{font-weight:900;padding:6px 10px;color:#fff}.champ-badge.a{background:var(--a)}.champ-badge.b{background:var(--b)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:2px solid var(--y);padding:10px 18px;font-weight:700;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -183,6 +188,7 @@ function renderBar(){
     <div class="seg">${[['standby','대기'],['intro','매치 정보'],['draft','밴픽']].map(([k,l]) => `<button class="btn ${S.scene===k?'on':''}" data-scene="${k}">${l}</button>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="auto" ${auto?'checked':''}>바로 반영</label>
     <button class="btn ${auto?'':'y'}" data-act="pub">송출에 반영</button>
+    ${(() => { const w = matchWinner(S); return w < 0 ? '' : `<span class="champ-badge ${w?'b':'a'}">${esc(S.teams[w].name)} 승리 확정</span><button class="btn mini ${S.showChamp===false?'':'on'}" data-act="champ">${S.showChamp===false?'승리 화면 보이기':'승리 화면 표시 중 · 숨기기'}</button>`; })()}
     <span style="margin-left:auto;font-family:var(--num);font-size:22px"><span style="color:var(--a)">${a}</span> : <span style="color:var(--b)">${b}</span></span>`;
 }
 function mapSelHTML(i){
@@ -225,7 +231,7 @@ function render(){
     <div class="card"><h3>경기 정보</h3><div class="cb">
       <div class="row"><label>대회명</label><input type="text" id="f-title" data-f="title" value="${esc(S.title)}"></div>
       <div class="row"><label>경기</label><input type="text" id="f-round" data-f="round" value="${esc(S.round)}"></div>
-      <div class="row"><label>세트 수</label><div class="seg">${[1,3,5].map(n => `<button class="btn mini ${S.bestOf===n?'on':''}" data-bo="${n}">${n===1?'단판':'Bo'+n}</button>`).join('')}</div></div>
+      <div class="row"><label>세트 수</label><div class="seg">${[1,3,5,7].map(n => `<button class="btn mini ${S.bestOf===n?'on':''}" data-bo="${n}">${n===1?'단판':n+'판 '+winsNeeded(n)+'선'}</button>`).join('')}</div></div>
       <div class="row" style="align-items:flex-start">${team(0)}${team(1)}</div>
     </div></div>
     <div class="card"><h3>세트별 맵</h3><div class="cb">${sets}
@@ -289,6 +295,7 @@ app.addEventListener('click', e => {
     case 'clrset': { const st = cur(); st.bans = [[null,null,null],[null,null,null]]; st.picks = [[null,null,null],[null,null,null]]; active = order()[0]; commit(); break; }
     case 'reset': if (confirm('경기 정보와 밴픽을 모두 지울까요?')) { S = defaultState(); active = 'ban-0-0'; commit(); } break;
     case 'newroom': if (confirm('새 방을 만들면 지금 열려 있는 송출 화면과는 연결이 끊겨요. 만들까요?')) goRoom(makeRoomCode()); break;
+    case 'champ': S.showChamp = S.showChamp === false; commit(); break;
     case 'join': goRoom(document.getElementById('joinroom').value); break;
     case 'copyctl': navigator.clipboard.writeText(controlUrl()).then(() => toast('조작 화면 주소를 복사했어요'), () => prompt('조작 화면 주소', controlUrl())); break;
   }
@@ -319,9 +326,15 @@ if (ROOM) { connect(); render(); }
 else {
   document.title = '방 입장 · 브롤스타즈 대회 송출';
   app.innerHTML = `<div class="lobby"><div class="lb-t">대회 송출 조작</div>
-    <div class="lb-s">방 코드를 입력하면 그 방에 들어가 다른 사람과 함께 조작할 수 있어요.</div>
-    <div class="lb-row"><input type="text" id="lobbycode" maxlength="12" placeholder="방 코드" autocomplete="off"><button class="btn y" data-act="lobbyjoin">입장</button></div>
-    <div class="lb-row">${LAST_ROOM ? `<button class="btn" data-act="lobbylast">최근 방 ${esc(LAST_ROOM)}로 입장</button>` : ''}<button class="btn" data-act="lobbynew">새 방 만들기</button></div></div>`;
+    <div class="lb-cards">
+      <div class="lb-card"><div class="lb-h">방 만들기</div>
+        <div class="lb-s">새 방 코드를 만들고 조작을 시작해요.<br>송출 화면과 다른 조작 화면은 이 코드로 들어와요.</div>
+        <button class="btn y lb-big" data-act="lobbynew">새 방 만들기</button></div>
+      <div class="lb-card"><div class="lb-h">방 코드로 들어가기</div>
+        <div class="lb-s">이미 만든 방에 들어가 함께 조작해요.<br>입력 중인 내용까지 실시간으로 맞춰져요.</div>
+        <div class="lb-row"><input type="text" id="lobbycode" maxlength="12" placeholder="방 코드" autocomplete="off"><button class="btn y" data-act="lobbyjoin">입장</button></div>
+        ${LAST_ROOM ? `<button class="btn mini" data-act="lobbylast">최근 방 ${esc(LAST_ROOM)}</button>` : ''}</div>
+    </div></div>`;
   app.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (!a) return;
     if (a.dataset.act === 'lobbyjoin') goRoom(document.getElementById('lobbycode').value);
     if (a.dataset.act === 'lobbylast') goRoom(LAST_ROOM);

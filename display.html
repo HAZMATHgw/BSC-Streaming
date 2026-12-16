@@ -6,9 +6,9 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=6">
+<link rel="stylesheet" href="display.css?v=8">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=6"></script>
+<script src="common.js?v=8"></script>
 </head>
 <body>
 <div id="stage"></div>
@@ -93,10 +93,26 @@ function renderStandby() {
     <div class="stb-s">잠시 후 시작합니다</div></section>`;
 }
 
+/* 승리 조건(단판 1, 3판 2선, 5판 3선, 7판 4선)을 채우면 전체 화면 우승 연출 */
+function renderChamp() {
+  const w = matchWinner(live);
+  if (w < 0 || live.showChamp === false) { seen.champ = -1; return ''; }
+  const fresh = prev.champ !== w; seen.champ = w;
+  const [a, b] = seriesScore(live);
+  return `<section class="champ ${w ? 'cb' : 'ca'} ${fresh ? 'new' : ''}">
+    <div class="ch-bg"></div><div class="ch-band"></div><div class="ch-streak s1"></div><div class="ch-streak s2"></div><div class="ch-streak s3"></div>
+    <div class="ch-in">
+      <div class="ch-title">${esc(live.title)} · ${esc(live.round)}</div>
+      <div class="ch-name">${esc(live.teams[w].name)}</div>
+      <div class="ch-win">WIN</div>
+      <div class="ch-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div>
+    </div></section>`;
+}
+
 function draw() {
   seen = {};
   if (firstDraw) prev = {};
-  const html = live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro();
+  const html = (live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro()) + renderChamp();
   stage.className = 'scene-' + live.scene;
   stage.innerHTML = firstDraw ? html.replace(/ (new|pop)"/g, '"') : html;
   prev = Object.assign({}, prev, seen); firstDraw = false;
