@@ -145,10 +145,9 @@ function connect(){
   }, s => { net = s; renderBar(); });
 }
 function publish(){ LIVE = clone(S); lsSet('bsc-live-' + ROOM, LIVE); link.send({type:'state', state:LIVE, clock:Date.now()}); }
-/* 픽 타이머: 밴이 모두 끝나면(또는 '타이머 시작'을 누르면) 순서상 다음 빈 픽 칸에서 자동으로 흘러요 */
+/* 픽 타이머: '픽 시작'을 눌렀을 때만 순서상 다음 빈 픽 칸에서 흐르고, 픽이 들어가면 다음 칸으로 넘어가요(밴이 끝나도 저절로 시작하지 않음) */
 function syncTimer(){
   const T = S.timer || (S.timer = {on:true, sec:30, slot:null, start:0, run:false}), set = cur();
-  if (!T.run && [...set.bans[0], ...set.bans[1]].every(Boolean) && !set.picks.flat().every(Boolean)) T.run = true;
   const target = T.on && T.run ? (order().filter(x => x.startsWith('pick')).find(x => !slotVal(x)) || null) : null;
   if (target !== T.slot) { T.slot = target; T.start = target ? Date.now() : 0; }
   if (!target && set.picks.flat().every(Boolean)) T.run = false;
@@ -268,7 +267,7 @@ function render(){
       <span class="note">선픽</span><div class="seg"><button class="btn mini ${set.first===0?'on':''}" data-first="0">${esc(S.teams[0].name)}</button><button class="btn mini ${set.first===1?'on':''}" data-first="1">${esc(S.teams[1].name)}</button></div>
       <button class="btn mini r" data-act="clrset">이 세트 밴픽 비우기</button>
       <span class="note" style="margin-left:6px">픽 타이머</span><div class="seg">${[0,20,30,40].map(n => `<button class="btn mini ${(n===0 ? !S.timer.on : S.timer.on && S.timer.sec===n) ? 'on' : ''}" data-tsec="${n}">${n ? n + '초' : '끔'}</button>`).join('')}</div>
-      <button class="btn mini ${S.timer.slot ? '' : 'y'}" data-act="tstart">${S.timer.slot ? '타이머 다시 시작' : '타이머 시작'}</button>
+      <button class="btn mini ${S.timer.slot ? '' : 'y'}" data-act="tstart">${S.timer.slot ? '픽 타이머 다시 시작' : '픽 시작'}</button>
       <button class="btn mini ${S.pickFx === false ? '' : 'on'}" data-act="pfx">픽 전체 화면 연출 ${S.pickFx === false ? '끔' : '켬'}</button></h3>
       <div class="cb"><div class="board">${board(0)}${board(1)}</div></div></div>
     <div class="card"><h3>브롤러 선택 <span class="sp tgt">선택 칸: ${esc(actLabel)}</span></h3><div class="cb">
