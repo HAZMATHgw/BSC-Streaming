@@ -105,11 +105,25 @@ img{display:block}
 .pk:not(.f) .pk-img{background:repeating-linear-gradient(-45deg,#0c1220 0 12px,#070a12 12px 24px)}
 .pk-img>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--num);font-size:110px;color:#1b243c}
 .pk.f .pk-img{background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 34%,#0a0f1c) 0%,color-mix(in srgb,var(--tc2) 18%,#070b14) 60%,#05070d 100%)}
-/* 픽 칸의 아이콘(테두리를 정리한 플레이어 아이콘) */
+/* 뒷배경: 플레이어 아이콘을 크게, 팀 색으로 물들여서 천천히 움직임 */
+.pk-bg{position:absolute;inset:-12%;background-size:cover;background-position:center;opacity:.42;filter:saturate(1.15) contrast(1.05);
+  -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent 92%);mask-image:linear-gradient(180deg,#000 30%,transparent 92%);
+  animation:bgDrift 14s ease-in-out infinite alternate;will-change:transform}
+.pk-bg::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 40%,transparent),transparent 70%);mix-blend-mode:color}
+@keyframes bgDrift{0%{transform:scale(1.05) translateX(calc(var(--in) * -14px))}100%{transform:scale(1.15) translateX(calc(var(--in) * 14px))}}
+/* 3D 브롤러 */
+.pk-model{position:absolute;left:50%;bottom:0;height:90%;width:auto;max-width:118%;transform:translateX(-50%);object-fit:contain;object-position:bottom;
+  filter:drop-shadow(0 12px 18px rgba(0,0,0,.7));animation:float 4.2s ease-in-out infinite;will-change:transform}
+.ds .pk:nth-child(2) .pk-model{animation-delay:-1.4s}.ds .pk:nth-child(3) .pk-model{animation-delay:-2.8s}
+@keyframes float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-8px)}}
+/* 3D가 없는 브롤러: 테두리를 정리한 아이콘 */
 .pk-ic{position:absolute;left:50%;top:48%;width:84%;aspect-ratio:1;transform:translate(-50%,-50%);padding:4px;
   background:linear-gradient(160deg,#fff 0%,var(--tc) 38%,var(--tc2) 100%);
-  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+  filter:drop-shadow(0 14px 18px rgba(0,0,0,.6));animation:floatIc 4.2s ease-in-out infinite}
 .pk-ic img{width:100%;height:100%;object-fit:cover;clip-path:polygon(13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%,0 13px)}
+@keyframes floatIc{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,calc(-50% - 8px))}}
+.pk-wipe,.pk-flash{position:absolute;inset:0;pointer-events:none;opacity:0}
 /* 이름: 팀 쪽으로 붙임 */
 .pk-br{height:70px;display:flex;align-items:center;background:#04060b;font-family:var(--ko);font-size:36px;white-space:nowrap;overflow:hidden;padding:0 16px;
   border-top:2px solid rgba(255,255,255,.1);justify-content:center}
@@ -121,8 +135,9 @@ img{display:block}
 
 /* ===== 칸 안 등장: 전체 화면 연출이 끝난 뒤 아이콘이 팀 반대쪽에서 들어옴 ===== */
 .pk.wait .pk-img>*:not(.pk-no),.pk.wait .pk-br span{visibility:hidden}
-.pk.reveal .pk-ic{animation:icIn .6s cubic-bezier(.2,1.15,.3,1) both}
+.pk.reveal .pk-ic{animation:icIn .6s cubic-bezier(.2,1.15,.3,1) both,floatIc 4.2s ease-in-out .6s infinite}
 @keyframes icIn{0%{opacity:0;transform:translate(calc(-50% + var(--in) * 140px),-50%) scale(1.15)}100%{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes bgIn{0%{opacity:0;transform:scale(1.3)}100%{opacity:.42;transform:scale(1.05) translateX(calc(var(--in) * -14px))}}
 .pk.reveal .pk-br span{animation:nameA .5s .15s cubic-bezier(.2,1,.3,1) both}
 .ds.b .pk.reveal .pk-br span{animation-name:nameB}
 @keyframes nameA{0%{opacity:0;transform:translateX(-60%)}100%{opacity:1;transform:none}}
@@ -160,53 +175,50 @@ img{display:block}
 /* ===== 픽 전체 화면 연출(약 3.4초): 팀 쪽에서 덮고 → 브롤러 승리 포즈 → 같은 방향으로 빠짐 ===== */
 #scene,#fx{position:absolute;inset:0}
 #fx{z-index:40;pointer-events:none}
-.pfx{position:absolute;inset:0;overflow:hidden;--tc:var(--a);--tc2:var(--a2);--d:1;contain:strict}
+.pfx{position:absolute;inset:0;overflow:hidden;--tc:var(--a);--tc2:var(--a2);--d:1;--in:.38s;--out:.45s}
 .pfx.b{--tc:var(--b);--tc2:var(--b2);--d:-1}
-/* 시간표(--fx = 전체 길이): 패널 들어옴 0~.34s → 브롤러·글자 .06s부터 → 패널 나감 마지막 .4s */
-.pfx-panel{position:absolute;top:-10%;bottom:-10%;left:-20%;width:140%;transform:skewX(-10deg) translate3d(calc(var(--d) * -120%),0,0);
-  background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--tc) 85%,#fff),var(--tc) 35%,var(--tc2) 100%);box-shadow:0 0 0 6px var(--y);
-  animation:pfxIn .34s cubic-bezier(.7,0,.2,1) both,pfxOut .4s calc(var(--fx,3s) - .4s) cubic-bezier(.7,0,.3,1) forwards;will-change:transform}
-@keyframes pfxIn{0%{transform:skewX(-10deg) translate3d(calc(var(--d) * -120%),0,0)}100%{transform:skewX(-10deg) translate3d(0,0,0)}}
-@keyframes pfxOut{0%{transform:skewX(-10deg) translate3d(0,0,0)}100%{transform:skewX(-10deg) translate3d(calc(var(--d) * 120%),0,0)}}
-.pfx-c{position:absolute;inset:0;animation:pfxC var(--fx,3s) linear both}
-@keyframes pfxC{0%,3%{opacity:0}11%,91%{opacity:1}100%{opacity:0}}
+.pfx-panel{position:absolute;top:-10%;bottom:-10%;left:-20%;width:140%;transform:skewX(-10deg) translateX(calc(var(--d) * -120%));
+  background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--tc) 85%,#fff),var(--tc) 35%,var(--tc2) 100%);box-shadow:0 0 0 6px var(--y),0 0 80px rgba(0,0,0,.6);
+  animation:pfxIn var(--in) cubic-bezier(.65,0,.35,1) both,pfxOut var(--out) cubic-bezier(.65,0,.35,1) calc(var(--fx,3.4s) - var(--out)) forwards;will-change:transform}
+/* 픽하는 순간 바로 덮고(--in), 연출 끝에 빠져나감(--out) */
+@keyframes pfxIn{from{transform:skewX(-10deg) translateX(calc(var(--d) * -120%))}to{transform:skewX(-10deg) translateX(0)}}
+@keyframes pfxOut{from{transform:skewX(-10deg) translateX(0)}to{transform:skewX(-10deg) translateX(calc(var(--d) * 120%))}}
+.pfx-c{position:absolute;inset:0;animation:fxShow .12s linear calc(var(--in) - .06s) both,fxHide .3s linear calc(var(--fx,3.4s) - var(--out) - .1s) forwards}
+@keyframes fxShow{from{opacity:0}to{opacity:1}}
+@keyframes fxHide{from{opacity:1}to{opacity:0}}
 /* 브롤러 무대(위치·크기 통일): 팀 반대편 */
 .pfx-stage{position:absolute;bottom:60px;width:760px;height:860px}
 .pfx.a .pfx-stage{right:200px}.pfx.b .pfx-stage{left:200px}
-/* 바닥 그림자: 윤곽을 따라가는 filter 대신 미리 만든 타원(프레임마다 다시 그리지 않음) */
-.pfx-sh{position:absolute;left:50%;bottom:-14px;width:520px;height:70px;margin-left:-260px;
-  background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.5),rgba(0,0,0,0) 70%)}
-/* 3D 모델(승리 애니메이션이 없는 브롤러): 같은 상자 안에 맞춰 크기 통일, 두 번 뛰고 흔들 */
+/* 3D 모델: 같은 상자 안에 맞춰 크기 통일, 승리 포즈처럼 두 번 뛰고 흔들 */
 .pfx-model{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;transform-origin:50% 100%;
-  animation:cheer var(--fx,3s) cubic-bezier(.3,.7,.3,1) both;will-change:transform}
+  filter:drop-shadow(0 24px 30px rgba(0,0,0,.5));animation:cheer var(--fx,3.4s) cubic-bezier(.3,.7,.3,1) both}
 @keyframes cheer{
-  0%{opacity:0;transform:translate3d(calc(var(--d) * 320px),0,0) scale(.9)}
-  9%{opacity:1;transform:translate3d(0,0,0) scale(1.06,.94)}
-  14%{transform:translate3d(0,-120px,0) scale(.96,1.06) rotate(calc(var(--d) * -4deg))}
-  21%{transform:translate3d(0,0,0) scale(1.08,.92)}
-  25%{transform:scale(1)}
-  36%{transform:translate3d(0,-160px,0) scale(.95,1.07) rotate(calc(var(--d) * 5deg))}
-  44%{transform:translate3d(0,0,0) scale(1.1,.9)}
-  49%{transform:scale(1)}
-  60%{transform:rotate(calc(var(--d) * -3deg))}
-  70%{transform:rotate(calc(var(--d) * 3deg))}
+  0%,9%{opacity:0;transform:translateX(calc(var(--d) * 320px)) scale(.9)}
+  20%{opacity:1;transform:translateX(0) scale(1.06,.94)}
+  25%{transform:translateY(-120px) scale(.96,1.06) rotate(calc(var(--d) * -4deg))}
+  31%{transform:translateY(0) scale(1.08,.92)}
+  35%{transform:scale(1)}
+  44%{transform:translateY(-160px) scale(.95,1.07) rotate(calc(var(--d) * 5deg))}
+  51%{transform:translateY(0) scale(1.1,.9)}
+  56%{transform:scale(1)}
+  64%{transform:rotate(calc(var(--d) * -3deg))}
+  72%{transform:rotate(calc(var(--d) * 3deg))}
   80%{opacity:1;transform:rotate(0)}
-  94%,100%{opacity:0;transform:translate3d(calc(var(--d) * -140px),0,0) scale(.95)}}
+  92%,100%{opacity:0;transform:translateX(calc(var(--d) * -140px)) scale(.95)}}
 .pfx-ic{position:absolute;left:50%;top:50%;width:560px;height:560px;margin:-280px 0 0 -280px;padding:8px;transform-origin:50% 100%;
   background:linear-gradient(160deg,#fff,var(--tc) 40%,var(--tc2));
-  clip-path:polygon(34px 0,100% 0,100% calc(100% - 34px),calc(100% - 34px) 100%,0 100%,0 34px);animation:cheer var(--fx,3s) cubic-bezier(.3,.7,.3,1) both}
+  clip-path:polygon(34px 0,100% 0,100% calc(100% - 34px),calc(100% - 34px) 100%,0 100%,0 34px);animation:cheer var(--fx,3.4s) cubic-bezier(.3,.7,.3,1) both}
 .pfx-ic img{width:100%;height:100%;object-fit:cover;clip-path:polygon(28px 0,100% 0,100% calc(100% - 28px),calc(100% - 28px) 100%,0 100%,0 28px)}
-/* 승리 애니메이션(Supercell 팬킷 GIF → 스프라이트 시트): 캐릭터 높이 통일, 반대편에서 들어옴.
-   시트 전체를 img 한 장으로 두고 transform으로 칸만 옮김(배경 위치를 바꾸는 것보다 가볍고, 필터 없음) */
-.pfx-win{position:absolute;inset:0;opacity:0;animation:winIn var(--fx,3s) cubic-bezier(.2,.9,.25,1) both}
-.pfx-win.go{opacity:1}
-.pfx-sp{position:absolute;left:50%;bottom:0;overflow:hidden;transform-origin:50% 100%;transform:translate3d(-50%,0,0) scale(var(--s,1.75))}
-.pfx-sp img{position:absolute;left:0;top:0;max-width:none;will-change:transform}
-@keyframes winIn{0%{opacity:0;transform:translate3d(calc(var(--d) * 240px),0,0)}9%{opacity:1;transform:translate3d(0,0,0)}90%{opacity:1;transform:translate3d(0,0,0)}100%{opacity:0;transform:translate3d(calc(var(--d) * -120px),0,0)}}
+/* 승리 애니메이션(3D 모델 승리 모션 → 스프라이트 시트): 키·발 위치 통일, 반대편에서 들어옴 */
+.pfx-win{position:absolute;inset:0;animation:winOut var(--out) ease-in calc(var(--fx,3.4s) - var(--out) - .1s) forwards}
+.pfx-sp{position:absolute;display:block;
+  filter:drop-shadow(0 14px 16px rgba(0,0,0,.45))}
+@keyframes winOut{to{transform:translateX(calc(var(--d) * -120px))}}
 /* 글자: 팀 쪽 */
-.pfx-txt{position:absolute;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;animation:pfxTxt var(--fx,3s) cubic-bezier(.2,.9,.25,1) both}
+.pfx-txt{position:absolute;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;animation:txtIn .35s cubic-bezier(.2,.9,.25,1) calc(var(--in) - .06s) both,txtOut var(--out) ease-in calc(var(--fx,3.4s) - var(--out) - .1s) forwards}
 .pfx.a .pfx-txt{left:150px;align-items:flex-start}.pfx.b .pfx-txt{right:150px;align-items:flex-end;text-align:right}
-@keyframes pfxTxt{0%,3%{opacity:0;transform:translate3d(calc(var(--d) * -120px),-50%,0)}12%,90%{opacity:1;transform:translate3d(0,-50%,0)}100%{opacity:0;transform:translate3d(calc(var(--d) * 60px),-50%,0)}}
+@keyframes txtIn{from{opacity:0;transform:translate(calc(var(--d) * -120px),-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes txtOut{to{opacity:0;transform:translate(calc(var(--d) * 60px),-50%)}}
 .pfx-tag{font-family:var(--num);font-size:34px;letter-spacing:4px;color:#000;background:var(--y);padding:8px 20px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
 .pfx-name{font-family:var(--ko);font-size:150px;line-height:1;color:#fff;text-shadow:0 8px 0 rgba(0,0,0,.25)}
 .pfx-pl{font-family:var(--ko);font-size:48px;color:rgba(255,255,255,.85)}
@@ -275,10 +287,10 @@ img{display:block}
 .scene-intro:has(.maps.n7) .tm-name{font-size:46px;height:100px;padding:0 24px}
 .scene-intro:has(.maps.n7) .tm-pl li{font-size:38px;height:104px;padding:0 18px;gap:14px}
 
-/* ---------- 경기 승리 연출: 송출 화면 전체를 검정으로 덮고 그 위에 효과 ---------- */
-.champ{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;--tc:var(--a);--tc2:var(--a2);background:#000}
+/* ---------- 경기 승리 연출 ---------- */
+.champ{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;--tc:var(--a);--tc2:var(--a2)}
 .champ.cb{--tc:var(--b);--tc2:var(--b2)}
-.ch-bg{position:absolute;inset:0;background:radial-gradient(ellipse 60% 55% at 50% 50%,color-mix(in srgb,var(--tc) 30%,transparent),transparent 72%)}
+.ch-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--tc) 35%,transparent),rgba(3,5,10,.94) 70%)}
 .ch-band{position:absolute;left:-10%;right:-10%;top:50%;height:520px;transform:translateY(-50%) skewY(-6deg);
   background:repeating-linear-gradient(135deg,rgba(255,255,255,.06) 0 4px,transparent 4px 34px),linear-gradient(90deg,var(--tc2),var(--tc) 50%,var(--tc2));
   border-top:10px solid var(--y);border-bottom:10px solid var(--y);box-shadow:0 0 120px color-mix(in srgb,var(--tc) 60%,transparent)}
@@ -290,28 +302,21 @@ img{display:block}
 .ch-title{font-family:var(--ko);font-size:34px;color:#000;background:var(--y);padding:8px 34px;clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%);margin-bottom:22px}
 .ch-name{font-family:var(--ko);font-size:150px;line-height:1.05;color:#fff;text-shadow:0 8px 0 rgba(0,0,0,.35),0 0 50px rgba(255,255,255,.25);max-width:1700px;word-break:keep-all}
 .ch-win{font-family:var(--num);font-size:230px;line-height:.9;letter-spacing:22px;color:var(--y);text-shadow:0 10px 0 #000,0 0 60px rgba(255,210,31,.5);margin-top:6px}
-.ch-score{display:flex;align-items:center;gap:26px;margin-top:22px;font-family:var(--num);font-size:72px;line-height:1;background:#000;padding:10px 40px;border:2px solid rgba(255,255,255,.14)}
+.ch-score{display:flex;align-items:center;gap:26px;margin-top:22px;font-family:var(--num);font-size:72px;line-height:1;background:#000;padding:10px 40px}
 .ch-score .a{color:#7cb0ff}.ch-score .b{color:#ff8f9a}.ch-score i{width:34px;height:7px;background:var(--y);transform:skewX(-28deg)}
 @keyframes streak{0%{transform:translateX(0) rotate(-6deg)}100%{transform:translateX(3000px) rotate(-6deg)}}
-/* 나타날 때: 먼저 검정으로 덮고(.4s), 그 위에 효과가 차례로 */
-.champ.new{animation:chBlack .4s ease-out both}
-.champ.new .ch-bg{animation:chFade .6s .25s ease-out both}
-.champ.new .ch-band{animation:chBand .6s .45s cubic-bezier(.2,1,.3,1) both}
-.champ.new .ch-title{animation:chDrop .5s .9s ease-out both}
-.champ.new .ch-name{animation:chName .7s 1s cubic-bezier(.2,1.25,.4,1) both}
-.champ.new .ch-win{animation:chWin .8s 1.45s cubic-bezier(.15,1.6,.4,1) both,winPulse 2.4s 2.4s ease-in-out infinite}
-.champ.new .ch-score{animation:chDrop .5s 2s ease-out both}
-.champ .ch-win{animation:winPulse 2.4s ease-in-out infinite}
-/* 사라질 때: 효과가 먼저 걷히고(.35s) 검정이 걷힘(.65s) */
-.champ.out{animation:chOut .9s ease-in both;pointer-events:none}
-.champ.out .ch-in,.champ.out .ch-band,.champ.out .ch-bg,.champ.out .ch-streak{animation:chInOut .5s ease-in both}
-@keyframes chBlack{0%{opacity:0}100%{opacity:1}}
-@keyframes chOut{0%,35%{opacity:1}100%{opacity:0}}
-@keyframes chInOut{0%{opacity:1}100%{opacity:0}}
+/* 처음 나타날 때 */
+.champ.new .ch-bg{animation:chFade .5s ease-out both}
+.champ.new .ch-band{animation:chBand .6s .2s cubic-bezier(.2,1,.3,1) both}
+.champ.new .ch-title{animation:chDrop .5s .7s ease-out both}
+.champ.new .ch-name{animation:chName .7s .8s cubic-bezier(.2,1.25,.4,1) both}
+.champ.new .ch-win{animation:chWin .8s 1.25s cubic-bezier(.15,1.6,.4,1) both}
+.champ.new .ch-score{animation:chDrop .5s 1.8s ease-out both}
+.champ .ch-win{animation:winPulse 2.4s 2.2s ease-in-out infinite}
+.champ.new .ch-win{animation:chWin .8s 1.25s cubic-bezier(.15,1.6,.4,1) both,winPulse 2.4s 2.2s ease-in-out infinite}
 @keyframes chFade{0%{opacity:0}100%{opacity:1}}
 @keyframes chBand{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
 @keyframes chDrop{0%{opacity:0;transform:translateY(-30px)}100%{opacity:1;transform:none}}
 @keyframes chName{0%{opacity:0;transform:translateY(80px) scale(.8)}100%{opacity:1;transform:none}}
 @keyframes chWin{0%{opacity:0;transform:scale(2.6)}60%{opacity:1;transform:scale(.92)}100%{transform:scale(1)}}
 @keyframes winPulse{0%,100%{text-shadow:0 10px 0 #000,0 0 60px rgba(255,210,31,.5)}50%{text-shadow:0 10px 0 #000,0 0 110px rgba(255,210,31,.95)}}
-#ghost{position:absolute;inset:0;z-index:60;pointer-events:none}
