@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="display.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=13"></script>
+<script src="common.js?v=14"></script>
 </head>
 <body>
 <div id="stage"><div id="scene"></div><div id="fx"></div></div>
@@ -204,7 +204,7 @@ function startFx(it) {
   const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
   const dur = meta ? meta.n * 1000 / meta.fps : 0;
   // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
-  const fx = w0 ? Math.round(Math.min(6000, Math.max(FX_MS, meta ? (dur + 900) / 0.81 : 4600))) : FX_MS;
+  const fx = w0 ? Math.round(Math.min(8000, Math.max(FX_MS, meta ? (dur + 900) / 0.81 : 4600))) : FX_MS;
   const t0 = performance.now();
   fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
