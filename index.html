@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=17"></script>
+<script src="common.js?v=18"></script>
 <style>
 :root{--bg:#07090f;--panel:#111624;--panel2:#182033;--line:#283350;--txt:#eef2ff;--mut:#8592b3;--y:#ffd21f;--a:#2b7bff;--b:#ff3a4c;--ban:#ff2d3d;
   --ko:'Black Han Sans','Noto Sans KR',sans-serif;--num:'Lilita One','Black Han Sans',sans-serif}
@@ -101,6 +101,40 @@ input[type=text]:focus{border-color:var(--y)}
 .lb-row input{width:230px;font-family:var(--num);font-size:34px;letter-spacing:8px;text-align:center;text-transform:uppercase;padding:10px}
 .lb-row .btn.y{font-size:20px;padding:0 28px}
 .champ-badge{font-weight:900;padding:6px 10px;color:#fff}.champ-badge.a{background:var(--a)}.champ-badge.b{background:var(--b)}
+/* 경기 결과(리그전) 탭 */
+.lg{padding:14px;min-width:1150px;display:flex;flex-direction:column;gap:14px}
+.lg-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lg-form{display:flex;gap:8px;align-items:center;background:var(--panel);border:2px solid var(--y);padding:10px 12px;flex-wrap:wrap}
+.lg-form input[type=text]{width:220px}
+.lg-form input[type=number]{width:90px;background:#0a0e19;border:2px solid var(--line);padding:7px 9px;outline:none}
+.rr{border-collapse:collapse;table-layout:fixed}
+.rr th,.rr td{border:2px solid var(--line);padding:0}
+.rr th{background:var(--panel2);font-weight:700}
+.rr .corner{width:190px;font-size:12px;color:var(--mut);padding:6px}
+.rr .ch{width:150px;padding:6px;font-size:13px;text-align:center;border-top:6px solid var(--tc)}
+.rr .rh{padding:6px;border-left:6px solid var(--tc);text-align:left}
+.rr .rh .row{gap:6px}
+.rr .rh input[type=text]{padding:5px 7px}
+.rr .rh input[type=color]{width:34px;height:30px;padding:0;border:2px solid var(--line);background:none;cursor:pointer;flex:none}
+.rr td.self{background:repeating-linear-gradient(135deg,#121828 0 8px,#0c101b 8px 16px)}
+.rr td.m{height:78px;cursor:pointer;text-align:center;vertical-align:middle;background:#0c1120;position:relative}
+.rr td.m:hover{outline:2px solid var(--y);outline-offset:-4px}
+.rr td.m .sc{font-family:var(--num);font-size:28px;line-height:1}
+.rr td.m .wl{font-size:12px;font-weight:900;margin-top:4px}
+.rr td.m .gm{font-size:11px;color:rgba(255,255,255,.8);margin-top:2px}
+.rr td.m .em{font-size:12px;color:var(--mut)}
+.rr td.m.live{box-shadow:inset 0 0 0 3px var(--y)}
+.rr td.m .tag{position:absolute;left:0;top:0;font-size:10px;font-weight:900;background:var(--y);color:#000;padding:1px 5px}
+.stand{border-collapse:collapse;min-width:760px}
+.stand th,.stand td{border:2px solid var(--line);padding:7px 10px;text-align:center}
+.stand th{background:var(--panel2);font-size:13px}
+.stand td.tm{text-align:left;font-weight:900;font-size:16px;border-left:8px solid var(--tc)}
+.stand td.rk{font-family:var(--num);font-size:24px;color:var(--y);width:60px}
+.stand tr.top1 td{background:#2a2410}
+.gm-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.gm-row .gc{font-family:var(--num);font-size:18px;min-width:22px;text-align:center}
+.gm-row .gc.a{color:var(--a)}.gm-row .gc.b{color:var(--b)}
+.lref{display:inline-flex;align-items:center;gap:6px;background:#1d2a10;border:2px solid #4e7a1f;padding:3px 8px;font-size:12px;font-weight:700}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:2px solid var(--y);padding:10px 18px;font-weight:700;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
@@ -116,10 +150,21 @@ let ROOM = URL_ROOM; if (ROOM) lsSet('bsc-room', ROOM);
 const WORK_KEY = 'bsc-work-' + ROOM;
 let S = lsGet(WORK_KEY, null) || lsGet('bsc-live-' + ROOM, null); if (!S || S.v !== 2) S = defaultState();
 if (!S.timer) S.timer = {on:true, sec:30, slot:null, start:0, run:false};
-let LIVE = lsGet('bsc-live-' + ROOM, null) || clone(S);
+normS(S);
+let LIVE = lsGet('bsc-live-' + ROOM, null) || stripLive(S);
+let view = lsGet('bsc-view-' + ROOM, 'ctl'), lgForm = null, lgStand = false;   // view: 'ctl' 경기 조작 / 'league' 경기 결과
 let auto = lsGet('bsc-auto', true), search = '', active = 'ban-0-0', net = {online:false, peers:0}, localPeer = 0;
 const mapQ = {};
 
+/* 예전 저장 상태에도 새 항목(리그전, 세트별 경기 승리 수)을 채워 넣음 */
+function normS(s){
+  if (!s.league) s.league = {groups:[]};
+  if (s.lref === undefined) s.lref = null;
+  s.sets.forEach(x => { if (!x.games) x.games = [0, 0]; });
+  return s;
+}
+/* 송출 화면에는 리그전 기록을 보내지 않음(조작 화면끼리만 공유) */
+function stripLive(s){ const o = clone(s); delete o.league; return o; }
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1700)}
 function displayUrl(){ return new URL('display.html?room=' + ROOM, location.href).href; }
 function controlUrl(){ return new URL('index.html?room=' + ROOM, location.href).href; }
@@ -135,7 +180,7 @@ function connect(){
     // 같은 방의 다른 조작 화면이 입력한 내용(작업 중인 상태) → 이 화면에도 그대로 반영
     if (msg.type === 'work' && msg.state && msg.state.v === 2) {
       if (JSON.stringify(msg.state) === JSON.stringify(S)) return;
-      S = clone(msg.state); if (S.cur >= S.sets.length) S.cur = 0; if (!S.timer) S.timer = {on:true, sec:30, slot:null, start:0, run:false}; lsSet(WORK_KEY, S); render(); return;
+      S = normS(clone(msg.state)); if (S.cur >= S.sets.length) S.cur = 0; if (!S.timer) S.timer = {on:true, sec:30, slot:null, start:0, run:false}; lsSet(WORK_KEY, S); render(); return;
     }
     // 송출 화면에 나간 상태
     if (msg.type === 'state' && msg.state && msg.state.v === 2) {
@@ -144,7 +189,7 @@ function connect(){
     }
   }, s => { net = s; renderBar(); });
 }
-function publish(){ LIVE = clone(S); lsSet('bsc-live-' + ROOM, LIVE); link.send({type:'state', state:LIVE, clock:Date.now()}); }
+function publish(){ LIVE = stripLive(S); lsSet('bsc-live-' + ROOM, LIVE); link.send({type:'state', state:LIVE, clock:Date.now()}); }
 /* 픽 타이머: '픽 시작'을 눌렀을 때만 순서상 다음 빈 픽 칸에서 흐르고, 픽이 들어가면 다음 칸으로 넘어가요(밴이 끝나도 저절로 시작하지 않음) */
 function syncTimer(){
   const T = S.timer || (S.timer = {on:true, sec:30, slot:null, start:0, run:false}), set = cur();
@@ -155,7 +200,7 @@ function syncTimer(){
 let commitT = 0;
 function flush(){ link.send({type:'work', state:S}); if (auto) publish(); }
 function commit(full){
-  syncTimer(); lsSet(WORK_KEY, S);
+  syncTimer(); syncLeague(); lsSet(WORK_KEY, S);
   clearTimeout(commitT);
   if (full === false) { commitT = setTimeout(flush, 150); renderBar(); return; }   // 글자 입력은 모아서 보냄
   flush(); render();
@@ -194,7 +239,9 @@ function renderBar(){
   const el = document.getElementById('bar'); if (!el) return;
   const [a, b] = seriesScore(S);
   const remote = net.online ? (net.peers ? `ok">송출 화면 ${net.peers}대 연결` : `wait">송출 화면 대기 중`) + (net.controls ? ` · 다른 조작 화면 ${net.controls}대` : '') : `">클라우드 연결 중…`;
+  const L = linkedMatch();
   el.innerHTML = `<span class="logo">대회 송출 조작</span>
+    <div class="seg"><button class="btn ${view==='ctl'?'on':''}" data-view="ctl">경기 조작</button><button class="btn ${view==='league'?'on':''}" data-view="league">경기 결과</button></div>
     <span class="room">방 코드 <b>${ROOM}</b></span>
     <button class="btn y" data-act="open">송출 화면 열기</button>
     <button class="btn" data-act="copy">송출 화면 주소 복사</button>
@@ -205,6 +252,7 @@ function renderBar(){
     <label class="chk"><input type="checkbox" id="auto" ${auto?'checked':''}>바로 반영</label>
     <button class="btn ${auto?'':'y'}" data-act="pub">송출에 반영</button>
     ${(() => { const w = matchWinner(S); return w < 0 ? '' : `<span class="champ-badge ${w?'b':'a'}">${esc(S.teams[w].name)} 승리 확정</span><button class="btn mini ${S.showChamp===false?'':'on'}" data-act="champ">${S.showChamp===false?'승리 화면 보이기':'승리 화면 표시 중 · 숨기기'}</button>`; })()}
+    ${L ? `<span class="lref">리그전 ${esc(L.g.name)} 경기 기록 중<button class="btn mini" data-act="unlink">연결 해제</button></span>` : ''}
     <span style="margin-left:auto;font-family:var(--num);font-size:22px"><span style="color:var(--a)">${a}</span> : <span style="color:var(--b)">${b}</span></span>`;
 }
 function mapSelHTML(i){
@@ -227,6 +275,7 @@ function slotHTML(id, label, isBan){
   return `<div class="slot ${isBan?'ban':''} ${v?'f':''} ${active===id?'sel':''} ${timing?'timing':''}" data-slot="${id}"><div class="sl">${label}${timing?' · ⏱ '+S.timer.sec+'초':''}</div><div class="si">${v?`<img src="${IMG.icon(v)}" alt="">`:''}</div><div class="sn">${v?esc(v):'—'}</div>${pl}<span class="clr" data-clr="${id}">✕</span></div>`;
 }
 function render(){
+  if (view === 'league') { renderLeague(); return; }
   const set = cur(), mCur = set.map ? MAP_BY_ID[set.map] : null;
   const focusId = document.activeElement && document.activeElement.id, sel = focusId && document.activeElement.selectionStart;
   const gs = document.getElementById('grid'), gScroll = gs ? gs.scrollTop : 0, y = scrollY;
@@ -236,6 +285,11 @@ function render(){
       <span style="margin-left:auto" class="note">승리</span>
       <button class="btn mini wa ${st.winner===0?'on':''}" data-win="${i}-0">${esc(S.teams[0].name)}</button>
       <button class="btn mini wb ${st.winner===1?'on':''}" data-win="${i}-1">${esc(S.teams[1].name)}</button></div>
+      <div class="gm-row"><span class="note">경기 승리</span>
+        <span class="note" style="color:var(--a)">${esc(S.teams[0].name)}</span><button class="btn mini" data-gm="${i}-0-m">−</button><span class="gc a">${st.games[0]}</span><button class="btn mini wa" data-gm="${i}-0-p">+</button>
+        <span style="width:10px"></span>
+        <span class="note" style="color:var(--b)">${esc(S.teams[1].name)}</span><button class="btn mini" data-gm="${i}-1-m">−</button><span class="gc b">${st.games[1]}</span><button class="btn mini wb" data-gm="${i}-1-p">+</button>
+        <span class="note">(${GAME_WIN}승 하면 세트 승리)</span></div>
       ${mapSelHTML(i)}
       <input type="text" id="mq${i}" data-mq="${i}" value="${esc(mapQ[i]||'')}" placeholder="맵 검색: 이름, 초성(ㅇㄷㅌ = 우당탕 협곡), 모드(하이스트) · Enter로 선택" autocomplete="off">
       <div class="mres" id="mres${i}">${mapResults(i)}</div></div>`).join('');
@@ -289,13 +343,125 @@ function renderGrid(){
     return `<div class="bc ${tb?'tban':''} ${(bn||pk)?'used':''}" data-br="${esc(b.ko)}" title="${esc(b.en)}">${tb?'<span class="tg">대회밴</span>':bn?'<span class="tg">밴</span>':pk?'<span class="tg p">픽</span>':''}<img src="${IMG.icon(b.ko)}" alt="" loading="lazy"><div class="n">${esc(b.ko)}</div></div>`;
   }).join('') || '<div class="note">검색 결과 없음</div>';
 }
-function resizeSets(n){ while (S.sets.length < n) S.sets.push(newSet()); S.sets.length = n; if (S.cur >= n) S.cur = n - 1; }
+
+/* ---------- 경기 결과(리그전) ----------
+   S.league.groups = [{id, name, teams:[{name, color, players}], matches:{'i-j'(i<j): {a, snap, res}}}]
+   · a: 그 경기에서 A(파랑) 자리에 선 팀 번호  · snap: 그 경기의 세트·맵·밴픽 기록  · res: 끝난 경기 결과 {win, sets:[i,j], games:[i,j]}
+   S.lref = {g, k}: 지금 조작 중인 경기가 어느 조의 어느 칸인지 */
+const GAME_WIN = 2;   // 한 세트는 경기 2승을 먼저 하면 가져감
+const TEAM_COLORS = ['#2b7bff','#ff3a4c','#22c55e','#f59e0b','#a855f7','#06b6d4','#ec4899','#84cc16','#f97316','#14b8a6','#eab308','#6366f1','#ef4444','#10b981','#8b5cf6','#0ea5e9'];
+const lgGroup = id => S.league.groups.find(g => g.id === id);
+const mKey = (i, j) => i < j ? `${i}-${j}` : `${j}-${i}`;
+function linkedMatch(){ if (!S.lref) return null; const g = lgGroup(S.lref.g); const m = g && g.matches[S.lref.k]; return m ? {g, m, k:S.lref.k} : null; }
+function hasProgress(s){ return s.sets.some(x => x.winner >= 0 || x.map || x.games.some(Boolean) || x.bans.flat().some(Boolean) || x.picks.flat().some(Boolean)); }
+/* 조작 화면의 지금 경기를 리그전 칸에 계속 옮겨 적음(팀 이름·선수, 세트·경기 기록, 끝나면 결과) */
+function syncLeague(){
+  const L = linkedMatch(); if (!L) return;
+  const {g, m, k} = L, [i, j] = k.split('-').map(Number), side = [m.a, m.a === i ? j : i];   // side[0] = A 자리 팀 번호
+  side.forEach((ti, s) => { g.teams[ti].name = S.teams[s].name; g.teams[ti].players = S.teams[s].players.slice(); });
+  m.snap = clone({bestOf:S.bestOf, sets:S.sets, cur:S.cur, round:S.round});
+  const w = matchWinner(S);
+  if (w < 0) { m.res = null; return; }
+  const [sa, sb] = seriesScore(S), ga = S.sets.reduce((t, x) => t + x.games[0], 0), gb = S.sets.reduce((t, x) => t + x.games[1], 0);
+  const byTeam = (va, vb) => side[0] === i ? [va, vb] : [vb, va];   // [i팀, j팀] 순서로
+  m.res = {win: side[w], sets: byTeam(sa, sb), games: byTeam(ga, gb)};
+}
+function openMatch(gid, i, j){
+  const g = lgGroup(gid); if (!g || i === j) return;
+  if (!g.teams[i].name.trim() || !g.teams[j].name.trim()) { toast('두 팀 이름을 먼저 입력하세요'); return; }
+  const k = mKey(i, j);
+  if (!(S.lref && S.lref.g === gid && S.lref.k === k)) {
+    if (!S.lref && hasProgress(S) && !confirm('지금 조작 화면의 경기(리그전에 연결되지 않은 경기)는 지워지고 이 경기로 바뀌어요. 계속할까요?')) return;
+    syncLeague();   // 하던 리그 경기는 기록해 두고
+    const m = g.matches[k] || (g.matches[k] = {a: i, snap: null, res: null});
+    const A = g.teams[m.a], B = g.teams[m.a === i ? j : i];
+    S.teams = [{name:A.name, players:A.players.slice()}, {name:B.name, players:B.players.slice()}];
+    if (m.snap) { S.bestOf = m.snap.bestOf; S.sets = clone(m.snap.sets); S.cur = m.snap.cur; S.round = m.snap.round; }
+    else { S.sets = Array.from({length:S.bestOf}, newSet); S.cur = 0; S.round = `${g.name} · ${A.name} vs ${B.name}`; }
+    normS(S); S.lref = {g:gid, k}; S.timer.run = false; S.timer.slot = null; S.showChamp = true;
+    active = order().find(x => !slotVal(x)) || '';
+  }
+  view = 'ctl'; lsSet('bsc-view-' + ROOM, view); commit(); scrollTo(0, 0);
+}
+/* 세트의 경기 승리 수: +/− 로 입력. 한 팀이 GAME_WIN승에 닿으면 그 세트 승리로 표시, 줄이면 자동으로 정한 승리는 풀림 */
+function gameStep(i, t, dv){
+  const st = S.sets[i]; if (!st) return;
+  const v = Math.max(0, Math.min(GAME_WIN, st.games[t] + dv)); if (v === st.games[t]) return;
+  st.games[t] = v;
+  if (dv > 0 && v >= GAME_WIN && st.winner < 0) st.winner = t;
+  if (dv < 0 && st.winner === t && v < GAME_WIN) st.winner = -1;
+  commit();
+}
+function standings(g){
+  const rows = g.teams.map((t, ti) => ({ti, t, mp:0, w:0, l:0, sw:0, sl:0, gw:0, gl:0}));
+  Object.entries(g.matches).forEach(([k, m]) => {
+    if (!m.res) return; const [i, j] = k.split('-').map(Number), r = [rows[i], rows[j]];
+    [0, 1].forEach(s => { const me = r[s], o = 1 - s; me.mp++; if (m.res.win === me.ti) me.w++; else me.l++;
+      me.sw += m.res.sets[s]; me.sl += m.res.sets[o]; me.gw += m.res.games[s]; me.gl += m.res.games[o]; });
+  });
+  rows.forEach(r => { r.sd = r.sw - r.sl; r.gd = r.gw - r.gl; });
+  rows.sort((a, b) => b.w - a.w || b.sd - a.sd || b.gd - a.gd || a.ti - b.ti);
+  rows.forEach((r, n) => { const p = rows[n - 1]; r.rank = p && p.w === r.w && p.sd === r.sd && p.gd === r.gd ? p.rank : n + 1; });
+  return rows;
+}
+const sgn = n => n > 0 ? '+' + n : String(n);
+function cellHTML(g, i, j){
+  if (i === j) return '<td class="self"></td>';
+  const k = mKey(i, j), m = g.matches[k], me = i < j ? 0 : 1, live = S.lref && S.lref.g === g.id && S.lref.k === k;
+  const tag = live ? '<span class="tag">조작 중</span>' : '';
+  if (m && m.res) {
+    const wc = g.teams[m.res.win].color, won = m.res.win === i;
+    return `<td class="m ${live?'live':''}" data-lm="${g.id}-${i}-${j}" style="background:${wc}cc" title="${esc(g.teams[m.res.win].name)} 승리 · 누르면 이 경기 조작">${tag}
+      <div class="sc">${m.res.sets[me]} : ${m.res.sets[1 - me]}</div><div class="wl">${won ? '승' : '패'} · ${esc(g.teams[m.res.win].name)} 승리</div><div class="gm">경기 ${m.res.games[me]} : ${m.res.games[1 - me]}</div></td>`;
+  }
+  if (m && m.snap && m.snap.sets.some(x => x.winner >= 0 || x.games.some(Boolean) || x.picks.flat().some(Boolean) || x.bans.flat().some(Boolean))) {
+    const sideA = m.a === i, sa = m.snap.sets.filter(x => x.winner === 0).length, sb = m.snap.sets.filter(x => x.winner === 1).length;
+    return `<td class="m ${live?'live':''}" data-lm="${g.id}-${i}-${j}" title="진행 중 · 누르면 이 경기 조작">${tag}<div class="sc">${sideA ? sa : sb} : ${sideA ? sb : sa}</div><div class="wl" style="color:var(--y)">진행 중</div></td>`;
+  }
+  return `<td class="m ${live?'live':''}" data-lm="${g.id}-${i}-${j}" title="누르면 이 경기 조작">${tag}<div class="em">경기 시작 ▶</div></td>`;
+}
+function groupHTML(g){
+  const n = g.teams.length, done = Object.values(g.matches).filter(m => m.res).length, total = n * (n - 1) / 2;
+  const head = g.teams.map((t, i) => `<th class="ch" style="--tc:${t.color}" data-chh="${g.id}-${i}">${esc(t.name || '팀 ' + (i + 1))}</th>`).join('');
+  const rows = g.teams.map((t, i) => `<tr><th class="rh" style="--tc:${t.color}"><div class="row"><input type="color" value="${t.color}" data-lc="${g.id}-${i}" title="팀 색"><input type="text" id="lt-${g.id}-${i}" data-lt="${g.id}-${i}" value="${esc(t.name)}" placeholder="팀 ${i + 1} 이름"></div></th>${g.teams.map((_, j) => cellHTML(g, i, j)).join('')}</tr>`).join('');
+  return `<div class="card"><h3><input type="text" id="lg-${g.id}" data-lgn="${g.id}" value="${esc(g.name)}" style="width:220px;font-family:var(--ko);font-size:18px"> <span class="note">${n}팀 · 경기 ${done}/${total} 끝남</span>
+      <span class="sp"></span><button class="btn mini r" data-lgdel="${g.id}">조 삭제</button></h3>
+    <div class="cb" style="overflow:auto"><table class="rr"><tr><th class="corner">가로줄 팀 기준 결과<br>칸을 누르면 그 경기 조작 화면으로</th>${head}</tr>${rows}</table>
+    <div class="note">칸 가운데를 누르면 두 팀이 들어간 조작 화면이 열려요(가로줄 팀이 파랑 A). 세트가 다 끝나면 이긴 팀 색으로 칠해지고 세트 수가 기록돼요. 칸을 우클릭하면 그 경기 기록을 지울 수 있어요.</div></div></div>`;
+}
+function standHTML(g){
+  const rows = standings(g);
+  return `<div class="card"><h3>${esc(g.name)} 순위 <span class="note">이긴 경기 수 → 세트 득실(이긴 세트 − 진 세트) → 경기 득실 순</span></h3><div class="cb" style="overflow:auto">
+    <table class="stand"><tr><th>순위</th><th>팀</th><th>치른 경기</th><th>승</th><th>패</th><th>세트 (승-패)</th><th>세트 득실</th><th>경기 (승-패)</th><th>경기 득실</th></tr>
+    ${rows.map(r => `<tr class="${r.rank === 1 && r.mp ? 'top1' : ''}"><td class="rk">${r.rank}</td><td class="tm" style="--tc:${r.t.color}">${esc(r.t.name || '팀 ' + (r.ti + 1))}</td><td>${r.mp}</td><td><b>${r.w}</b></td><td>${r.l}</td><td>${r.sw}-${r.sl}</td><td><b>${sgn(r.sd)}</b></td><td>${r.gw}-${r.gl}</td><td><b>${sgn(r.gd)}</b></td></tr>`).join('')}</table></div></div>`;
+}
+function renderLeague(){
+  const focusId = document.activeElement && document.activeElement.id, sel = focusId && document.activeElement.selectionStart, y = scrollY;
+  const G = S.league.groups;
+  const form = lgForm ? `<div class="lg-form"><b>새 조</b><input type="text" id="lgf-name" value="${esc(lgForm.name)}" placeholder="조 이름 (예: A조)">
+      <span class="note">팀 수</span><input type="number" id="lgf-n" min="2" max="16" value="${lgForm.n}">
+      <button class="btn y" data-act="lgmake">조 생성</button><button class="btn" data-act="lgcancel">취소</button></div>` : '';
+  document.getElementById('app').innerHTML = `<div class="bar" id="bar"></div><div class="lg">
+    <div class="lg-top"><button class="btn y" data-act="lgadd">+ 조 추가</button>
+      ${G.length ? `<button class="btn ${lgStand ? 'on' : ''}" data-act="lgstand">${lgStand ? '리그전 표로 돌아가기' : '경기 결과 보여주기 (순위)'}</button>` : ''}
+      <span class="note">이 탭은 조작 화면에만 보여요(송출 화면에는 나가지 않아요). 같은 방의 다른 조작 화면과는 내용이 맞춰져요.</span></div>
+    ${form}
+    ${G.length ? (lgStand ? G.map(standHTML).join('') : G.map(groupHTML).join('')) : (lgForm ? '' : '<div class="note">아직 조가 없어요. ‘+ 조 추가’를 눌러 조 이름과 팀 수를 정하세요.</div>')}
+  </div>`;
+  renderBar(); scrollTo(0, y);
+  if (focusId) { const f = document.getElementById(focusId); if (f) { f.focus(); try { f.setSelectionRange(sel, sel); } catch (e) {} } }
+}
+function resizeSets(n){ while (S.sets.length < n) S.sets.push(newSet()); S.sets.length = n; if (S.cur >= n) S.cur = n - 1; normS(S); }
 
 /* ---------- 입력 ---------- */
 const app = document.getElementById('app');
 app.addEventListener('click', e => {
-  const el = e.target.closest('[data-clr],[data-slot],[data-br],[data-scene],[data-bo],[data-cur],[data-win],[data-first],[data-untban],[data-act],[data-setmap],[data-clrmap],[data-tsec]');
+  const el = e.target.closest('[data-clr],[data-slot],[data-br],[data-scene],[data-bo],[data-cur],[data-win],[data-first],[data-untban],[data-act],[data-setmap],[data-clrmap],[data-tsec],[data-view],[data-gm],[data-lm],[data-lgdel]');
   if (!el) return; const d = el.dataset;
+  if (d.view) { view = d.view; lsSet('bsc-view-' + ROOM, view); render(); scrollTo(0, 0); return; }
+  if (d.lm) { const [gid, i, j] = d.lm.split('-'); openMatch(gid, +i, +j); return; }
+  if (d.lgdel) { const g = lgGroup(d.lgdel); if (g && confirm(`${g.name} 조와 그 경기 기록을 모두 지울까요?`)) { S.league.groups = S.league.groups.filter(x => x !== g); if (S.lref && S.lref.g === g.id) S.lref = null; commit(); } return; }
+  if (d.gm) { const [i, t, dir] = d.gm.split('-'); gameStep(+i, +t, dir === 'p' ? 1 : -1); return; }
   if (d.clr) { e.stopPropagation(); setSlot(d.clr, null); active = d.clr; commit(); return; }
   if (d.slot) { if (/SELECT|OPTION/.test(e.target.tagName)) return; active = d.slot; render(); document.getElementById('q').focus(); return; }
   if (d.br) { choose(d.br); return; }
@@ -316,12 +482,28 @@ app.addEventListener('click', e => {
     case 'clrset': { const st = cur(); st.bans = [[null,null,null],[null,null,null]]; st.picks = [[null,null,null],[null,null,null]]; S.timer.run = false; S.timer.slot = null; active = order()[0]; commit(); break; }
     case 'pfx': S.pickFx = S.pickFx === false; commit(); break;
     case 'tstart': S.timer.on = true; S.timer.run = true; S.timer.slot = null; commit(); break;
-    case 'reset': if (confirm('경기 정보와 밴픽을 모두 지울까요?')) { S = defaultState(); active = 'ban-0-0'; commit(); } break;
+    case 'reset': if (confirm('경기 정보와 밴픽을 모두 지울까요? (경기 결과 탭의 리그전 기록은 그대로 남아요)')) { const lg = S.league; S = normS(defaultState()); S.league = lg; active = 'ban-0-0'; commit(); } break;
     case 'newroom': if (confirm('새 방을 만들면 지금 열려 있는 송출 화면과는 연결이 끊겨요. 만들까요?')) goRoom(makeRoomCode()); break;
     case 'champ': S.showChamp = S.showChamp === false; commit(); break;
     case 'join': goRoom(document.getElementById('joinroom').value); break;
+    case 'lgadd': lgForm = {name: `${String.fromCharCode(65 + S.league.groups.length % 26)}조`, n: 4}; lgStand = false; render(); setTimeout(() => { const f = document.getElementById('lgf-name'); if (f) f.select(); }, 0); break;
+    case 'lgcancel': lgForm = null; render(); break;
+    case 'lgmake': {
+      const name = document.getElementById('lgf-name').value.trim() || `${S.league.groups.length + 1}조`, n = Math.max(2, Math.min(16, Math.round(+document.getElementById('lgf-n').value || 0)));
+      if (n < 2) { toast('팀 수는 2 이상이어야 해요'); break; }
+      S.league.groups.push({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name,
+        teams: Array.from({length:n}, (_, i) => ({name:'', color:TEAM_COLORS[i % TEAM_COLORS.length], players:['선수 1','선수 2','선수 3']})), matches:{}});
+      lgForm = null; commit(); toast(`${name} (${n}팀)을 만들었어요. 표의 왼쪽 칸에 팀 이름을 넣으세요`); break; }
+    case 'lgstand': lgStand = !lgStand; render(); break;
+    case 'unlink': if (confirm('이 경기를 리그전 칸과의 연결에서 풀까요? (지금까지 기록은 리그전에 남아요)')) { syncLeague(); S.lref = null; commit(); } break;
     case 'copyctl': navigator.clipboard.writeText(controlUrl()).then(() => toast('조작 화면 주소를 복사했어요'), () => prompt('조작 화면 주소', controlUrl())); break;
   }
+});
+app.addEventListener('contextmenu', e => {
+  const c = e.target.closest('[data-lm]'); if (!c) return;
+  e.preventDefault(); const [gid, i, j] = c.dataset.lm.split('-'), g = lgGroup(gid), k = mKey(+i, +j);
+  if (!g || !g.matches[k]) return;
+  if (confirm(`${g.teams[+i].name} vs ${g.teams[+j].name} 경기 기록을 지울까요?`)) { delete g.matches[k]; if (S.lref && S.lref.g === gid && S.lref.k === k) S.lref = null; commit(); }
 });
 app.addEventListener('contextmenu', e => { const s = e.target.closest('[data-slot]'); if (s) { e.preventDefault(); setSlot(s.dataset.slot, null); active = s.dataset.slot; commit(); } });
 app.addEventListener('input', e => {
@@ -329,6 +511,12 @@ app.addEventListener('input', e => {
   if (t.id === 'q') { search = t.value; renderGrid(); return; }
   if (d.mq !== undefined) { mapQ[d.mq] = t.value; document.getElementById('mres' + d.mq).innerHTML = mapResults(+d.mq); return; }
   if (d.f) { S[d.f] = t.value; commit(false); return; }
+  if (d.lgn) { const g = lgGroup(d.lgn); if (g) { g.name = t.value; commit(false); } return; }
+  if (d.lt) { const [gid, i] = d.lt.split('-'), g = lgGroup(gid); if (!g) return; g.teams[+i].name = t.value;
+    document.querySelectorAll(`[data-chh="${d.lt}"]`).forEach(x => x.textContent = t.value || '팀 ' + (+i + 1));
+    const L = linkedMatch(); if (L && L.g === g) { const [a, b] = L.k.split('-').map(Number), side = [L.m.a, L.m.a === a ? b : a], s = side.indexOf(+i); if (s >= 0) S.teams[s].name = t.value; }
+    commit(false); return; }
+  if (d.lc) { const [gid, i] = d.lc.split('-'), g = lgGroup(gid); if (g) { g.teams[+i].color = t.value; commit(false); } return; }
   if (d.tn !== undefined) { S.teams[+d.tn].name = t.value; commit(false); return; }
   if (d.pl) { const [ti, pi] = d.pl.split('-').map(Number); S.teams[ti].players[pi] = t.value; commit(false); return; }
 });
@@ -336,12 +524,14 @@ app.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (t.id === 'auto') { auto = t.checked; lsSet('bsc-auto', auto); if (auto) publish(); renderBar(); return; }
   if (d.pp) { const [ti, i] = d.pp.split('-').map(Number); cur().pp[ti][i] = +t.value; commit(); return; }
+  if (d.lc || d.lgn || d.lt) { setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') render(); }, 0); return; }
   if (d.tn !== undefined || d.pl) setTimeout(() => { const a = document.activeElement; if (!a || a.tagName !== 'INPUT') render(); }, 0);
 });
 app.addEventListener('keydown', e => {
   const t = e.target;
   if (t.id === 'q' && e.key === 'Enter') { const f = filtered().find(b => active === 'tban' || !S.tbans.includes(b.ko)); if (f) choose(f.ko); }
   if (t.id === 'joinroom' && e.key === 'Enter') goRoom(t.value);
+  if ((t.id === 'lgf-name' || t.id === 'lgf-n') && e.key === 'Enter') document.querySelector('[data-act="lgmake"]').click();
   if (t.dataset.mq !== undefined && e.key === 'Enter') { const b = document.querySelector(`#mres${t.dataset.mq} button`); if (b) b.click(); }
 });
 

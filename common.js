@@ -71,7 +71,7 @@ function matches(item, q) {
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
-function newSet() { return {map:null, winner:-1, first:0, bans:[[null,null,null],[null,null,null]], picks:[[null,null,null],[null,null,null]], pp:[[0,1,2],[0,1,2]]}; }
+function newSet() { return {map:null, winner:-1, games:[0,0], first:0, bans:[[null,null,null],[null,null,null]], picks:[[null,null,null],[null,null,null]], pp:[[0,1,2],[0,1,2]]}; }
 function defaultState() {
   const sets = [newSet(), newSet(), newSet()];
   return {v:2, title:'교내 브롤스타즈 대회', round:'8강 1경기', bestOf:3, scene:'intro',
