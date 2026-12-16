@@ -6,9 +6,9 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=17">
+<link rel="stylesheet" href="display.css?v=18">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=15"></script>
+<script src="common.js?v=16"></script>
 </head>
 <body>
 <div id="stage"><div id="scene"></div><div id="fx"></div><div id="ghost"></div></div>
@@ -243,14 +243,24 @@ function startFx(it) {
 }
 /* 모든 브롤러를 같은 키(WIN_H px, 서 있는 자세 기준)로 맞추고, 발 위치를 무대 바닥 가운데에 맞춤.
    승리 모션은 한 번만 재생하고 마지막 자세로 멈춤 */
-const WIN_H = 500, STAGE_W = 760, STAGE_H = 860;
+const WIN_H = 660, STAGE_W = 760, STAGE_H = 860;   // WIN_H: 서 있는 자세의 키(px). 무대 바닥(발 위치)은 display.css의 .pfx-stage bottom으로 정함
 function playWin(cv, {meta: m, img}, delay) {
   if (!cv) return;
   // 캔버스는 원본 크기로 그리고(프레임마다 확대 계산을 하지 않음) 화면 크기는 CSS로 맞춤 → 끊김 줄임
   const s = WIN_H / m.ref, W = m.W * s, H = m.H * s;
   cv.width = m.W; cv.height = m.H; cv.style.width = `${W.toFixed(1)}px`; cv.style.height = `${H.toFixed(1)}px`;
+  // 크게 뛰어오르거나 팔을 높이 드는 모션은 화면 위로 잘리지 않게 그 브롤러만 조금 내림(최대 110px).
+  // 위에서 떨어지며 들어오는 모션(edge)은 원래 위가 잘려 있으므로 그대로 둠
+  let drop = 0;
+  if (!m.edge) {
+    const tops = m.frames.filter(f => f[2]).map(f => m.by - f[5]).sort((x, y) => x - y);
+    const hi = tops.length ? tops[Math.floor((tops.length - 1) * 0.95)] * s : 0;   // 잠깐 튀는 프레임은 빼고 95% 높이
+    const stEl = cv.closest('.pfx-stage'), feetY = stEl ? stEl.offsetTop + stEl.offsetHeight : 960;   // 화면(1080) 기준 발 위치
+    drop = Math.max(0, Math.min(110, hi + 16 - feetY));
+  }
   cv.style.left = `${(STAGE_W / 2 - m.bx * s).toFixed(1)}px`;
-  cv.style.top = `${(STAGE_H - m.by * s).toFixed(1)}px`;
+  cv.style.top = `${(STAGE_H - m.by * s + drop).toFixed(1)}px`;
+  const sh = cv.parentElement && cv.parentElement.querySelector('.pfx-sh'); if (sh && drop) sh.style.transform = `translateY(${drop.toFixed(1)}px)`;
   // 위에서 떨어지며 등장하는 모션은 녹화 화면 위쪽에서 잘려 있어서, 잘린 선이 보이지 않게 위쪽을 부드럽게 흐림
   cv.style.webkitMaskImage = cv.style.maskImage = m.edge ? 'linear-gradient(to bottom, transparent 0, #000 90px)' : '';
   const g = cv.getContext('2d');

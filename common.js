@@ -22,7 +22,7 @@ const MAPS = [
   {id:15000053, mode:'heist',     ko:'뜨거운 감자',   en:'Hot Potato'},
   {id:15000088, mode:'bounty',    ko:'햇빛은 쨍쨍',   en:'Dry Season'},
   {id:15000022, mode:'bounty',    ko:'은신처',        en:'Hideout'},
-  {id:15000087, mode:'bounty',    ko:'레이어 케이크', en:'Layer Cake'},
+  {id:15000005, mode:'bounty',    ko:'별내림 계곡',   en:'Shooting Star'},
   {id:15000300, mode:'hotZone',   ko:'불의 고리',     en:'Ring of Fire'},
   {id:15000292, mode:'hotZone',   ko:'신장개업',      en:'Open Business'},
   {id:15000306, mode:'hotZone',   ko:'곤충 싸움',     en:'Dueling Beetles'},
