@@ -6,7 +6,7 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=15">
+<link rel="stylesheet" href="display.css?v=16">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js?v=14"></script>
 </head>
@@ -174,6 +174,7 @@ function draw() {
 /* ---------- 픽 전체 화면 연출: 팀 쪽에서 팀 색이 화면을 덮고, 브롤러는 반대쪽에서 등장, 이름은 팀 쪽 ---------- */
 let fxBusy = false;
 const FX_MS = 3400;   // 픽 연출 길이(승리 포즈 연출 포함)
+const WIPE_MS = 380, HOLD_MS = 700, OUT_MS = 450;   // 와이프 들어오는 시간, 마지막 자세 유지, 빠져나가는 시간(display.css의 --in·--out과 같게)
 function revealSlot(it) {
   const el = sceneEl.querySelector(`.ds.${it.ti ? 'b' : 'a'} .pk[data-k="pk${it.i}"]`);
   if (el && el.classList.contains('wait')) { el.classList.remove('wait'); el.classList.add('reveal'); }
@@ -204,7 +205,8 @@ function startFx(it) {
   const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
   const dur = meta ? meta.n * 1000 / meta.fps : 0;
   // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
-  const fx = w0 ? Math.round(Math.min(8000, Math.max(FX_MS, meta ? (dur + 900) / 0.81 : 4600))) : FX_MS;
+  // 와이프(WIPE_MS)가 화면을 덮자마자 모션 시작 → 한 번 끝까지 재생 → 마지막 자세로 잠깐 멈춤 → 빠져나감
+  const fx = w0 ? Math.round(Math.min(9000, Math.max(FX_MS, WIPE_MS + (meta ? dur : 3000) + HOLD_MS + OUT_MS))) : FX_MS;
   const t0 = performance.now();
   fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
@@ -217,7 +219,7 @@ function startFx(it) {
     </div></div>`;
   if (w0) {
     const cv = fxEl.querySelector('.pfx-sp');
-    const go = d => playWin(cv, d, Math.max(0, t0 + fx * 0.04 - performance.now()));
+    const go = d => playWin(cv, d, Math.max(0, t0 + WIPE_MS - performance.now()));   // 와이프가 끝나는 순간 첫 프레임부터
     if (winReady(w0)) go(winCur.data);
     else loadWin(w0).then(go, () => {           // 모션을 못 받으면 원래 그림으로
       const st = cv && cv.closest('.pfx-stage'); if (st && model) st.innerHTML = `<img class="pfx-model" src="${model}" alt="">`;
