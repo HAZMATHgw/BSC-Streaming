@@ -6,7 +6,7 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=13">
+<link rel="stylesheet" href="display.css?v=14">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js?v=11"></script>
 </head>
@@ -182,16 +182,42 @@ function runFx() {
   if (live.pickFx === false) { fxQueue.forEach(revealSlot); fxQueue = []; updateDone(); return; }
   if (fxBusy || !fxQueue.length) { updateDone(); return; }
   const it = fxQueue.shift(); fxBusy = true; updateDone();
-  const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a';
-  fxEl.innerHTML = `<div class="pfx ${side}">
+  const w0 = IMG.win(it.ko);
+  if (w0 && !sheetReady.has(w0.src)) {          // 시트를 아직 못 받았으면 최대 2초 기다렸다가 시작
+    let go = false; const start = () => { if (go) return; go = true; sheetReady.add(w0.src); startFx(it); };
+    const im = new Image(); im.onload = im.onerror = start; im.src = w0.src; setTimeout(start, 2000); return;
+  }
+  startFx(it);
+}
+const sheetReady = new Set();
+function startFx(it) {
+  const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w = IMG.win(it.ko);
+  // 승리 애니메이션이 있으면 한 번은 끝까지 재생될 만큼 연출 길이를 늘림
+  const fx = w ? Math.min(5200, Math.max(FX_MS, w.dur + 1300)) : FX_MS;
+  const s = w ? Math.min(700 / w.h, 900 / w.w) : 1;
+  fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
     <div class="pfx-c">
       <div class="pfx-stage">
-        ${model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
+        ${w ? `<div class="pfx-win"><div class="pfx-sp" style="width:${w.w}px;height:${w.h}px;background-image:url(${w.src});--s:${s.toFixed(3)}"></div></div>`
+            : model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
       </div>
       <div class="pfx-txt"><div class="pfx-tag">${esc(live.teams[it.ti].name)} · PICK ${it.no}</div><div class="pfx-name">${esc(it.ko)}</div><div class="pfx-pl">${esc(it.pn)}</div></div>
     </div></div>`;
-  setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; revealSlot(it); runFx(); }, FX_MS);
+  if (w) playSheet(fxEl.querySelector('.pfx-sp'), w, fx * 0.12);
+  setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; revealSlot(it); runFx(); }, fx);
+}
+/* 스프라이트 시트 재생: delay 뒤 0번 칸부터, 연출이 끝날 때까지 반복 */
+function playSheet(el, w, delay) {
+  if (!el) return;
+  const t0 = performance.now() + delay; let last = -1;
+  const step = now => {
+    if (!el.isConnected) return;
+    const k = now < t0 ? 0 : Math.floor(((now - t0) % w.dur) / w.dur * w.n);
+    if (k !== last) { last = k; el.style.backgroundPosition = `${-(k % w.cols) * w.w}px ${-Math.floor(k / w.cols) * w.h}px`; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 /* 픽 6개가 모두 끝나고 연출도 끝나면: 밴·맵을 내리고 픽만 크게 + 상단 'MATCH STARTS SOON' */
 function updateDone() {
@@ -236,7 +262,10 @@ function onStatus(s) {
 
 /* 픽 연출이 끊기지 않게 브롤러 이미지를 미리 받아 둠 */
 function preload() {
-  const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.model(b.ko)]).filter(Boolean);
+  const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.win(b.ko) ? '' : IMG.model(b.ko)]).filter(Boolean);
+  const sheets = BRAWLERS.map(b => IMG.win(b.ko)).filter(Boolean).map(w => w.src);
+  let j = 0; const next = () => { if (j >= sheets.length) return; const src = sheets[j++], im = new Image(); im.onload = () => { sheetReady.add(src); setTimeout(next, 80); }; im.onerror = () => setTimeout(next, 80); im.src = src; };
+  setTimeout(next, 6000);
   let i = 0; const step = () => { for (let n = 0; n < 6 && i < urls.length; n++, i++) { const im = new Image(); im.decoding = 'async'; im.src = urls[i]; } if (i < urls.length) setTimeout(step, 120); };
   setTimeout(step, 1500);
 }
