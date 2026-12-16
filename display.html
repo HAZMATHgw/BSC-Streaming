@@ -6,16 +6,17 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=16">
+<link rel="stylesheet" href="display.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=14"></script>
+<script src="common.js?v=12"></script>
 </head>
 <body>
-<div id="stage"><div id="scene"></div><div id="fx"></div></div>
+<div id="stage"><div id="scene"></div><div id="fx"></div><div id="ghost"></div></div>
 <div id="hint"></div>
 <script>
 const params = new URLSearchParams(location.search);
 const ROOM = cleanRoom(params.get('room'));
+const ghostEl = document.getElementById('ghost');
 const stage = document.getElementById('stage'), sceneEl = document.getElementById('scene'), fxEl = document.getElementById('fx');
 const hint = document.getElementById('hint');
 let live = lsGet('bsc-live-' + ROOM, null) || defaultState();
@@ -49,7 +50,7 @@ function header(sub) {
   const [a, b] = seriesScore(live);
   return `<header class="hd" data-k="hd">
     <div class="hd-l"><div class="hd-title">${esc(live.title)}</div><div class="hd-round">${esc(sub || live.round)}</div></div>
-    <div class="hd-c"><div class="hd-bo">Brawl Stars</div>
+    <div class="hd-c"><div class="hd-bo">${live.bestOf === 1 ? '단판' : 'BEST OF ' + live.bestOf}</div>
       <div class="hd-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div></div>
   </header>`;
 }
@@ -160,9 +161,17 @@ function patch(oldP, newP) {
 }
 function markKids(el) { [...el.querySelectorAll('[data-k]')].forEach(c => c._h = normHTML(c.outerHTML)); }
 
+/* 승리 화면이 사라질 때: 노드를 바로 지우지 않고 ghost 층으로 옮겨 페이드 아웃시킨 뒤 제거 */
+function leaveChamp() {
+  const old = sceneEl.querySelector(':scope > .champ'); if (!old) return;
+  old.classList.remove('new'); old.classList.add('out'); ghostEl.appendChild(old);
+  setTimeout(() => old.remove(), 1000);
+}
 function draw() {
   seen = {};
-  let html = (live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro()) + renderChamp();
+  const champ = renderChamp();
+  if (!champ) leaveChamp();
+  let html = (live.scene === 'draft' ? renderDraft() : live.scene === 'standby' ? renderStandby() : renderIntro()) + champ;
   if (firstDraw) html = html.replace(/\s(new|pop)(?=["\s])/g, '');
   stage.className = 'scene-' + live.scene;
   tpl.innerHTML = html;
@@ -173,85 +182,67 @@ function draw() {
 
 /* ---------- 픽 전체 화면 연출: 팀 쪽에서 팀 색이 화면을 덮고, 브롤러는 반대쪽에서 등장, 이름은 팀 쪽 ---------- */
 let fxBusy = false;
-const FX_MS = 3400;   // 픽 연출 길이(승리 포즈 연출 포함)
-const WIPE_MS = 380, HOLD_MS = 700, OUT_MS = 450;   // 와이프 들어오는 시간, 마지막 자세 유지, 빠져나가는 시간(display.css의 --in·--out과 같게)
+const FX_MS = 3000;   // 승리 애니메이션이 없는 브롤러의 연출 길이
+const sheetReady = new Set(), sheetDec = new Map();
 function revealSlot(it) {
   const el = sceneEl.querySelector(`.ds.${it.ti ? 'b' : 'a'} .pk[data-k="pk${it.i}"]`);
   if (el && el.classList.contains('wait')) { el.classList.remove('wait'); el.classList.add('reveal'); }
+}
+/* 큰 시트는 처음 그릴 때 디코딩이 오래 걸려 화면이 멈칫하므로, 미리 받아 두고 디코딩도 따로 끝내 둠 */
+function warmSheet(src) {
+  if (sheetDec.has(src)) return sheetDec.get(src);
+  const im = new Image(); im.decoding = 'async'; im.src = src;
+  const pr = (im.decode ? im.decode() : new Promise(r => { im.onload = r; })).then(() => { sheetReady.add(src); return im; }, () => im);
+  sheetDec.set(src, pr); if (sheetDec.size > 6) sheetDec.delete(sheetDec.keys().next().value);   // 메모리: 최근 6장만
+  return pr;
 }
 function runFx() {
   if (live.pickFx === false) { fxQueue.forEach(revealSlot); fxQueue = []; updateDone(); return; }
   if (fxBusy || !fxQueue.length) { updateDone(); return; }
   const it = fxQueue.shift(); fxBusy = true; updateDone();
-  startFx(it);                                  // 기다리지 않고 바로 시작(모션은 받는 대로 바로 재생)
+  const w = IMG.win(it.ko);
+  if (!w || sheetReady.has(w.src)) { startFx(it); return; }
+  // 시트를 아직 못 받았으면 최대 1.5초까지만 기다렸다가 시작
+  let go = false; const start = () => { if (go) return; go = true; startFx(it); };
+  warmSheet(w.src).then(start); setTimeout(start, 1500);
 }
-/* 승리 모션: img/w/<id>.webp(프레임을 빈틈없이 모아 둔 시트) + img/w/<id>.json(프레임 위치).
-   프레임 정보는 모두 기억하고, 그림은 지금 쓸 것 하나만 풀어 둠(메모리 절약) */
-const winJson = {};
-const winMeta = {};   // 이미 받은 프레임 정보(연출 길이 계산용)
-const getWinJson = w => winJson[w.json] || (winJson[w.json] = fetch(w.json).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(m => (winMeta[w.json] = m)).catch(e => { delete winJson[w.json]; throw e; }));
-let winCur = null;
-function loadWin(w) {
-  if (winCur && winCur.src === w.src) return winCur.p;
-  const cur = winCur = {src: w.src, data: null};
-  cur.p = Promise.all([getWinJson(w), new Promise((res, rej) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im)); im.onerror = rej; im.src = w.src; })])
-    .then(([meta, img]) => (cur.data = {meta, img}))
-    .catch(e => { if (winCur === cur) winCur = null; throw e; });
-  return cur.p;
-}
-const winReady = w => !!(winCur && winCur.src === w.src && winCur.data);
 function startFx(it) {
-  const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w0 = IMG.win(it.ko);
-  const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
-  const dur = meta ? meta.n * 1000 / meta.fps : 0;
-  // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
-  // 와이프(WIPE_MS)가 화면을 덮자마자 모션 시작 → 한 번 끝까지 재생 → 마지막 자세로 잠깐 멈춤 → 빠져나감
-  const fx = w0 ? Math.round(Math.min(9000, Math.max(FX_MS, WIPE_MS + (meta ? dur : 3000) + HOLD_MS + OUT_MS))) : FX_MS;
-  const t0 = performance.now();
+  const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w = IMG.win(it.ko);
+  // 승리 애니메이션이 있으면 한 번은 끝까지 재생되도록 길이를 맞춤(들어옴 .2s + 재생 + 나감 .6s)
+  const fx = w ? Math.min(4800, Math.max(FX_MS, w.dur + 1000)) : FX_MS;
+  const s = w ? Math.min(700 / w.h, 900 / w.w) : 1;
   fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
     <div class="pfx-c">
       <div class="pfx-stage">
-        ${w0 ? `<div class="pfx-win"><canvas class="pfx-sp"></canvas></div>`
-             : model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
+        ${w ? `<div class="pfx-win"><div class="pfx-sh"></div><div class="pfx-sp" style="width:${w.w}px;height:${w.h}px;--s:${s.toFixed(3)}"></div></div>`
+            : model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
       </div>
       <div class="pfx-txt"><div class="pfx-tag">${esc(live.teams[it.ti].name)} · PICK ${it.no}</div><div class="pfx-name">${esc(it.ko)}</div><div class="pfx-pl">${esc(it.pn)}</div></div>
     </div></div>`;
-  if (w0) {
-    const cv = fxEl.querySelector('.pfx-sp');
-    const go = d => playWin(cv, d, Math.max(0, t0 + WIPE_MS - performance.now()));   // 와이프가 끝나는 순간 첫 프레임부터
-    if (winReady(w0)) go(winCur.data);
-    else loadWin(w0).then(go, () => {           // 모션을 못 받으면 원래 그림으로
-      const st = cv && cv.closest('.pfx-stage'); if (st && model) st.innerHTML = `<img class="pfx-model" src="${model}" alt="">`;
-    });
-  }
+  if (w) playSheet(fxEl.querySelector('.pfx-win'), w);
+  const nx = fxQueue[0] && IMG.win(fxQueue[0].ko); if (nx) warmSheet(nx.src);   // 다음 픽의 시트를 미리 준비
   setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; revealSlot(it); runFx(); }, fx);
 }
-/* 모든 브롤러를 같은 키(WIN_H px, 서 있는 자세 기준)로 맞추고, 발 위치를 무대 바닥 가운데에 맞춤.
-   승리 모션은 한 번만 재생하고 마지막 자세로 멈춤 */
-const WIN_H = 500, STAGE_W = 760, STAGE_H = 860;
-function playWin(cv, {meta: m, img}, delay) {
-  if (!cv) return;
-  const s = WIN_H / m.ref, W = Math.ceil(m.W * s), H = Math.ceil(m.H * s);
-  cv.width = W; cv.height = H;
-  cv.style.left = `${(STAGE_W / 2 - m.bx * s).toFixed(1)}px`;
-  cv.style.top = `${(STAGE_H - m.by * s).toFixed(1)}px`;
-  // 위에서 떨어지며 등장하는 모션은 녹화 화면 위쪽에서 잘려 있어서, 잘린 선이 보이지 않게 위쪽을 부드럽게 흐림
-  cv.style.webkitMaskImage = cv.style.maskImage = m.edge ? 'linear-gradient(to bottom, transparent 0, #000 90px)' : '';
-  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
-  const t0 = performance.now() + delay, fd = 1000 / m.fps; let last = -1;
-  const draw = k => {
-    const f = m.frames[k]; g.clearRect(0, 0, W, H);
-    if (f && f[2]) g.drawImage(img, f[0], f[1], f[2], f[3], f[4] * s, f[5] * s, f[2] * s, f[3] * s);
-  };
-  const step = now => {
-    if (!cv.isConnected) return;
-    let k = now < t0 ? 0 : Math.floor((now - t0) / fd);
-    k = Math.min(k, m.n - 1);                  // 한 번만 재생하고 마지막 자세로 멈춤
-    if (k !== last) { last = k; draw(k); }
+/* 스프라이트 시트 재생: 디코딩이 끝나는 즉시(보통 패널이 들어오는 동안) 첫 칸부터 시작, 연출이 끝날 때까지 반복.
+   시트는 img 한 장이고 transform으로 칸을 옮겨서, 칸이 바뀔 때만 한 번 갱신 */
+function playSheet(box, w) {
+  const sp = box && box.querySelector('.pfx-sp'); if (!sp) return;
+  const img = new Image(); img.decoding = 'async'; img.src = w.src; img.style.width = (w.w * w.cols) + 'px'; img.style.transform = 'translate3d(0,0,0)';
+  sp.appendChild(img);
+  const begin = () => {
+    if (!box.isConnected) return;
+    const t0 = performance.now(); let last = -1;
+    box.classList.add('go');
+    const step = now => {
+      if (!box.isConnected) return;
+      const e = now - t0, k = Math.min(w.n - 1, Math.floor((w.hold ? Math.min(e, w.dur) : e % w.dur) / w.dur * w.n));   // hold: 한 번 재생 후 끝 프레임 유지
+      if (k !== last) { last = k; img.style.transform = `translate3d(${-(k % w.cols) * w.w}px,${-Math.floor(k / w.cols) * w.h}px,0)`; }
+      requestAnimationFrame(step);
+    };
     requestAnimationFrame(step);
   };
-  draw(0); requestAnimationFrame(step);
+  (sheetReady.has(w.src) && img.complete ? Promise.resolve() : img.decode ? img.decode().catch(() => {}) : new Promise(r => { img.onload = r; })).then(begin);
 }
 /* 픽 6개가 모두 끝나고 연출도 끝나면: 밴·맵을 내리고 픽만 크게 + 상단 'MATCH STARTS SOON' */
 function updateDone() {
@@ -297,11 +288,10 @@ function onStatus(s) {
 /* 픽 연출이 끊기지 않게 브롤러 이미지를 미리 받아 둠 */
 function preload() {
   const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.win(b.ko) ? '' : IMG.model(b.ko)]).filter(Boolean);
-  const wins = BRAWLERS.map(b => IMG.win(b.ko)).filter(Boolean);
-  // 시트 파일은 받아서 브라우저 캐시에만 두고(풀지 않음), 프레임 정보는 기억해 둠
-  wins.forEach(w => getWinJson(w).catch(() => {}));   // 프레임 정보(작은 파일)는 바로 전부 받음
-  let j = 0; const next = () => { if (j >= wins.length) return; const w = wins[j++]; fetch(w.src).then(r => r.blob()).then(next, next); };
-  setTimeout(() => { for (let n = 0; n < 4; n++) next(); }, 300);   // 시트는 4개씩 동시에 받아 둠
+  // 승리 시트(각 1MB 안팎)는 조용히 하나씩 받아 두기만 하고, 디코딩은 해당 브롤러가 뽑힐 때 함
+  const sheets = BRAWLERS.map(b => IMG.win(b.ko)).filter(Boolean).map(w => w.src);
+  let j = 0; const next = () => { if (j >= sheets.length) return; const im = new Image(); im.onload = im.onerror = () => setTimeout(next, 120); im.src = sheets[j++]; };
+  setTimeout(next, 4000);
   let i = 0; const step = () => { for (let n = 0; n < 6 && i < urls.length; n++, i++) { const im = new Image(); im.decoding = 'async'; im.src = urls[i]; } if (i < urls.length) setTimeout(step, 120); };
   setTimeout(step, 1500);
 }

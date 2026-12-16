@@ -29,6 +29,6 @@
 - `index.html`: 조작 화면
 - `display.html`, `display.css`: 송출 화면
 - `common.js`: 맵·브롤러 데이터, 기기 간 연결
-- `img/`: 브롤러 아이콘(b), 픽 화면용 3D 모델(m), 맵(map), 모드 아이콘(mode)
+- `img/`: 브롤러 아이콘(b), 픽 연출용 승리 애니메이션 스프라이트 시트(w), 3D 모델(m), 맵(map), 모드 아이콘(mode)
 
-이미지(`img/`)는 [Brawlify CDN](https://github.com/Brawlify/CDN)의 파일을 WebP로 줄여 저장소에 함께 넣었어요. 학교 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. 이 프로젝트는 Supercell의 팬 콘텐츠 정책에 따른 비상업적 교내 행사용이며, Supercell과 관련이나 보증이 없어요.
+아이콘·맵 이미지는 [Brawlify CDN](https://github.com/Brawlify/CDN), 승리 애니메이션은 [Supercell 팬킷](https://fankit.supercell.com)의 승리 GIF와 [Brawl Stars Model Viewer](https://mv.brawlstars.top)의 Win 애니메이션을 WebP 스프라이트 시트로 바꿔 저장소에 함께 넣었어요. 학교 네트워크에서 cdn.brawlify.com 접속이 막히는 경우가 있어 같은 주소에서 불러오도록 했어요. 이 프로젝트는 Supercell의 팬 콘텐츠 정책에 따른 비상업적 교내 행사용이며, Supercell과 관련이나 보증이 없어요.
