@@ -6,7 +6,7 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=16">
+<link rel="stylesheet" href="display.css?v=17">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js?v=14"></script>
 </head>
@@ -130,13 +130,21 @@ function renderChamp() {
   const isNew = fresh('champ', w);
   const [a, b] = seriesScore(live);
   return `<section class="champ ${w ? 'cb' : 'ca'} ${isNew ? 'new' : ''}" data-k="champ">
-    <div class="ch-bg"></div><div class="ch-band"></div><div class="ch-streak s1"></div><div class="ch-streak s2"></div><div class="ch-streak s3"></div>
+    <div class="ch-bg"></div><div class="ch-glow"></div><div class="ch-band"></div><div class="ch-streak s1"></div><div class="ch-streak s2"></div><div class="ch-streak s3"></div>
     <div class="ch-in">
       <div class="ch-title">${esc(live.title)} · ${esc(live.round)}</div>
       <div class="ch-name">${esc(live.teams[w].name)}</div>
       <div class="ch-win">WIN</div>
       <div class="ch-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div>
     </div></section>`;
+}
+
+/* 승리 화면을 숨기면 그냥 사라지지 않고 부드럽게 빠져나감 */
+function champLeave(oldCh) {
+  stage.querySelectorAll(':scope > .champ.leave').forEach(el => { if (sceneEl.querySelector(':scope > .champ')) el.remove(); });
+  if (!oldCh || oldCh.isConnected || sceneEl.querySelector(':scope > .champ')) return;
+  oldCh.classList.remove('new'); oldCh.classList.add('leave'); stage.appendChild(oldCh);
+  setTimeout(() => oldCh.remove(), 900);
 }
 
 /* ---------- 바뀐 부분만 교체하는 렌더링(재생 중인 애니메이션과 이미지를 그대로 유지) ---------- */
@@ -166,7 +174,9 @@ function draw() {
   if (firstDraw) html = html.replace(/\s(new|pop)(?=["\s])/g, '');
   stage.className = 'scene-' + live.scene;
   tpl.innerHTML = html;
+  const oldCh = sceneEl.querySelector(':scope > .champ');
   patch(sceneEl, tpl.content);
+  champLeave(oldCh);
   prev = Object.assign({}, prev, seen); firstDraw = false;
   tickTimers(); runFx();
 }
@@ -174,7 +184,10 @@ function draw() {
 /* ---------- 픽 전체 화면 연출: 팀 쪽에서 팀 색이 화면을 덮고, 브롤러는 반대쪽에서 등장, 이름은 팀 쪽 ---------- */
 let fxBusy = false;
 const FX_MS = 3400;   // 픽 연출 길이(승리 포즈 연출 포함)
-const WIPE_MS = 380, HOLD_MS = 700, OUT_MS = 450;   // 와이프 들어오는 시간, 마지막 자세 유지, 빠져나가는 시간(display.css의 --in·--out과 같게)
+const WIPE_MS = 300, SHOW_MS = 160, HOLD_MS = 700, OUT_MS = 450;   // 와이프 들어오는 시간, 브롤러가 나타나며 모션을 시작하는 시점, 마지막 자세 유지, 빠져나가는 시간(display.css의 --in·--show·--out과 같게)
+/* 녹화 앞부분이 거의 멈춰 있는 브롤러는 그만큼 건너뛰고 시작(브롤러 id - 16000000: 건너뛸 프레임 수) */
+const LEAD = {52: 2, 60: 3, 95: 20, 104: 5};
+const leadOf = ko => { const b = BR_BY_KO[ko]; return (b && LEAD[b.id - 16000000]) || 0; };
 function revealSlot(it) {
   const el = sceneEl.querySelector(`.ds.${it.ti ? 'b' : 'a'} .pk[data-k="pk${it.i}"]`);
   if (el && el.classList.contains('wait')) { el.classList.remove('wait'); el.classList.add('reveal'); }
@@ -194,7 +207,12 @@ let winCur = null;
 function loadWin(w) {
   if (winCur && winCur.src === w.src) return winCur.p;
   const cur = winCur = {src: w.src, data: null};
-  cur.p = Promise.all([getWinJson(w), new Promise((res, rej) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im)); im.onerror = rej; im.src = w.src; })])
+  // 시트는 화면 그리기와 따로(백그라운드에서) 풀어 두어 재생 시작이 늦어지거나 끊기지 않게 함
+  const viaImg = () => new Promise((res, rej) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im)); im.onerror = rej; im.src = w.src; });
+  const sheet = window.createImageBitmap
+    ? fetch(w.src).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b)).catch(viaImg)
+    : viaImg();
+  cur.p = Promise.all([getWinJson(w), sheet])
     .then(([meta, img]) => (cur.data = {meta, img}))
     .catch(e => { if (winCur === cur) winCur = null; throw e; });
   return cur.p;
@@ -203,10 +221,11 @@ const winReady = w => !!(winCur && winCur.src === w.src && winCur.data);
 function startFx(it) {
   const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w0 = IMG.win(it.ko);
   const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
-  const dur = meta ? meta.n * 1000 / meta.fps : 0;
+  const lead = leadOf(it.ko);
+  const dur = meta ? (meta.n - Math.min(lead, meta.n - 1)) * 1000 / meta.fps : 0;
   // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
   // 와이프(WIPE_MS)가 화면을 덮자마자 모션 시작 → 한 번 끝까지 재생 → 마지막 자세로 잠깐 멈춤 → 빠져나감
-  const fx = w0 ? Math.round(Math.min(9000, Math.max(FX_MS, WIPE_MS + (meta ? dur : 3000) + HOLD_MS + OUT_MS))) : FX_MS;
+  const fx = w0 ? Math.round(Math.min(9000, Math.max(FX_MS, SHOW_MS + (meta ? dur : 3000) + HOLD_MS + OUT_MS))) : FX_MS;
   const t0 = performance.now();
   fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
@@ -219,7 +238,7 @@ function startFx(it) {
     </div></div>`;
   if (w0) {
     const cv = fxEl.querySelector('.pfx-sp');
-    const go = d => playWin(cv, d, Math.max(0, t0 + WIPE_MS - performance.now()));   // 와이프가 끝나는 순간 첫 프레임부터
+    const go = d => playWin(cv, d, Math.max(0, t0 + SHOW_MS - performance.now()), lead);   // 와이프가 화면을 거의 덮는 순간 첫 프레임부터
     if (winReady(w0)) go(winCur.data);
     else loadWin(w0).then(go, () => {           // 모션을 못 받으면 원래 그림으로
       const st = cv && cv.closest('.pfx-stage'); if (st && model) st.innerHTML = `<img class="pfx-model" src="${model}" alt="">`;
@@ -230,7 +249,7 @@ function startFx(it) {
 /* 모든 브롤러를 같은 키(WIN_H px, 서 있는 자세 기준)로 맞추고, 발 위치를 무대 바닥 가운데에 맞춤.
    승리 모션은 한 번만 재생하고 마지막 자세로 멈춤 */
 const WIN_H = 500, STAGE_W = 760, STAGE_H = 860;
-function playWin(cv, {meta: m, img}, delay) {
+function playWin(cv, {meta: m, img}, delay, lead = 0) {
   if (!cv) return;
   const s = WIN_H / m.ref, W = Math.ceil(m.W * s), H = Math.ceil(m.H * s);
   cv.width = W; cv.height = H;
@@ -239,19 +258,29 @@ function playWin(cv, {meta: m, img}, delay) {
   // 위에서 떨어지며 등장하는 모션은 녹화 화면 위쪽에서 잘려 있어서, 잘린 선이 보이지 않게 위쪽을 부드럽게 흐림
   cv.style.webkitMaskImage = cv.style.maskImage = m.edge ? 'linear-gradient(to bottom, transparent 0, #000 90px)' : '';
   const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
-  const t0 = performance.now() + delay, fd = 1000 / m.fps; let last = -1;
-  const draw = k => {
-    const f = m.frames[k]; g.clearRect(0, 0, W, H);
-    if (f && f[2]) g.drawImage(img, f[0], f[1], f[2], f[3], f[4] * s, f[5] * s, f[2] * s, f[3] * s);
+  const k0 = Math.min(lead, m.n - 1), last = m.n - 1;
+  const t0 = performance.now() + delay, fd = 1000 / m.fps;
+  const put = (k, a) => {
+    const f = m.frames[k]; if (!f || !f[2]) return;
+    g.globalAlpha = a; g.drawImage(img, f[0], f[1], f[2], f[3], f[4] * s, f[5] * s, f[2] * s, f[3] * s);
+  };
+  // 녹화는 초당 25장이라 화면(초당 60번) 위에서 그대로 넘기면 덜컥거려 보임 → 이웃한 두 장을 시간에 맞춰 섞어 부드럽게 이어 줌
+  let shown = '';
+  const draw = p => {
+    const k = Math.min(Math.floor(p), last), t = k >= last ? 0 : Math.round((p - k) * 8) / 8, key = k + ':' + t;
+    if (key === shown) return; shown = key;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+    if (!t) { put(k, 1); return; }
+    g.globalCompositeOperation = 'lighter'; put(k, 1 - t); put(k + 1, t);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   };
   const step = now => {
     if (!cv.isConnected) return;
-    let k = now < t0 ? 0 : Math.floor((now - t0) / fd);
-    k = Math.min(k, m.n - 1);                  // 한 번만 재생하고 마지막 자세로 멈춤
-    if (k !== last) { last = k; draw(k); }
-    requestAnimationFrame(step);
+    const p = now < t0 ? k0 : k0 + (now - t0) / fd;   // 한 번만 재생하고 마지막 자세로 멈춤
+    draw(p);
+    if (p < last) requestAnimationFrame(step);
   };
-  draw(0); requestAnimationFrame(step);
+  draw(k0); requestAnimationFrame(step);
 }
 /* 픽 6개가 모두 끝나고 연출도 끝나면: 밴·맵을 내리고 픽만 크게 + 상단 'MATCH STARTS SOON' */
 function updateDone() {
