@@ -6,7 +6,7 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=11">
+<link rel="stylesheet" href="display.css?v=13">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js?v=11"></script>
 </head>
@@ -83,7 +83,6 @@ function pickSlot(set, ti, i, ord) {
     // 픽 칸은 아이콘으로 통일. 전체 화면 연출이 끝날 때까지는 숨겨 두었다가(wait) 끝나면 등장(reveal)
     return `<div class="pk f ${withFx ? 'wait' : isNew ? 'reveal' : ''}" data-k="${k}">
       <div class="pk-img">
-        <div class="pk-bg" style="background-image:url('${IMG.pick(ko)}')"></div>
         <div class="pk-ic"><img src="${IMG.pick(ko)}" alt=""></div>
         <div class="pk-no">${no}</div>
       </div>
@@ -175,15 +174,6 @@ function draw() {
 /* ---------- 픽 전체 화면 연출: 팀 쪽에서 팀 색이 화면을 덮고, 브롤러는 반대쪽에서 등장, 이름은 팀 쪽 ---------- */
 let fxBusy = false;
 const FX_MS = 3400;   // 픽 연출 길이(승리 포즈 연출 포함)
-function confetti(n) {
-  const cols = ['#ffd21f', '#ffffff', 'var(--tc)', '#7cf0ff', '#ff7ab8'];
-  let h = '';
-  for (let k = 0; k < n; k++) {
-    const ang = Math.random() * Math.PI * 2, dist = 260 + Math.random() * 420;
-    h += `<i style="--x:${Math.cos(ang) * dist}px;--y:${Math.sin(ang) * dist - 160}px;--r:${Math.random() * 720 - 360}deg;--c:${cols[k % cols.length]};--dl:${(k % 2 ? .78 : 1.45) + Math.random() * .15}s;--w:${8 + Math.random() * 10}px"></i>`;
-  }
-  return h;
-}
 function revealSlot(it) {
   const el = sceneEl.querySelector(`.ds.${it.ti ? 'b' : 'a'} .pk[data-k="pk${it.i}"]`);
   if (el && el.classList.contains('wait')) { el.classList.remove('wait'); el.classList.add('reveal'); }
@@ -196,11 +186,8 @@ function runFx() {
   fxEl.innerHTML = `<div class="pfx ${side}">
     <div class="pfx-panel"></div>
     <div class="pfx-c">
-      <div class="pfx-rays"></div>
-      <div class="pfx-bg" style="background-image:url('${IMG.pick(it.ko)}')"></div>
       <div class="pfx-stage">
         ${model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
-        <div class="pfx-conf">${confetti(26)}</div>
       </div>
       <div class="pfx-txt"><div class="pfx-tag">${esc(live.teams[it.ti].name)} · PICK ${it.no}</div><div class="pfx-name">${esc(it.ko)}</div><div class="pfx-pl">${esc(it.pn)}</div></div>
     </div></div>`;
