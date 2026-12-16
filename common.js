@@ -51,7 +51,7 @@ const IMG = {
   icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
   pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
   model: ko => { const b = BR_BY_KO[ko]; return b && !NO_MODEL.has(b.id) ? `img/m/${b.id}.webp` : ''; },   // 3D 모델(없으면 '')
-  win: ko => { const b = BR_BY_KO[ko], m = b && WIN.has(b.id - 16000000); return m ? {src:`img/w/${b.id}.webp?v=13`, json:`img/w/${b.id}.json?v=13`} : null; },
+  win: ko => { const b = BR_BY_KO[ko], m = b && WIN.has(b.id - 16000000); return m ? {src:`img/w/${b.id}.webp?v=14`, json:`img/w/${b.id}.json?v=14`} : null; },
   map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
   mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };
