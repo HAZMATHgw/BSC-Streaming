@@ -6,9 +6,9 @@
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="display.css?v=14">
+<link rel="stylesheet" href="display.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=11"></script>
+<script src="common.js?v=12"></script>
 </head>
 <body>
 <div id="stage"><div id="scene"></div><div id="fx"></div></div>
@@ -49,7 +49,7 @@ function header(sub) {
   const [a, b] = seriesScore(live);
   return `<header class="hd" data-k="hd">
     <div class="hd-l"><div class="hd-title">${esc(live.title)}</div><div class="hd-round">${esc(sub || live.round)}</div></div>
-    <div class="hd-c"><div class="hd-bo">${live.bestOf === 1 ? '단판' : 'BEST OF ' + live.bestOf}</div>
+    <div class="hd-c"><div class="hd-bo">Brawl Stars</div>
       <div class="hd-score"><span class="a">${a}</span><i></i><span class="b">${b}</span></div></div>
   </header>`;
 }
@@ -182,17 +182,13 @@ function runFx() {
   if (live.pickFx === false) { fxQueue.forEach(revealSlot); fxQueue = []; updateDone(); return; }
   if (fxBusy || !fxQueue.length) { updateDone(); return; }
   const it = fxQueue.shift(); fxBusy = true; updateDone();
-  const w0 = IMG.win(it.ko);
-  if (w0 && !winReady(w0)) {                    // 시트·프레임 정보를 아직 못 받았으면 최대 2초 기다렸다가 시작
-    let go = false; const start = () => { if (go) return; go = true; startFx(it); };
-    loadWin(w0).then(start, start); setTimeout(start, 2000); return;
-  }
-  startFx(it);
+  startFx(it);                                  // 기다리지 않고 바로 시작(모션은 받는 대로 바로 재생)
 }
 /* 승리 모션: img/w/<id>.webp(프레임을 빈틈없이 모아 둔 시트) + img/w/<id>.json(프레임 위치).
    프레임 정보는 모두 기억하고, 그림은 지금 쓸 것 하나만 풀어 둠(메모리 절약) */
 const winJson = {};
-const getWinJson = w => winJson[w.json] || (winJson[w.json] = fetch(w.json).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete winJson[w.json]; throw e; }));
+const winMeta = {};   // 이미 받은 프레임 정보(연출 길이 계산용)
+const getWinJson = w => winJson[w.json] || (winJson[w.json] = fetch(w.json).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(m => (winMeta[w.json] = m)).catch(e => { delete winJson[w.json]; throw e; }));
 let winCur = null;
 function loadWin(w) {
   if (winCur && winCur.src === w.src) return winCur.p;
@@ -205,24 +201,32 @@ function loadWin(w) {
 const winReady = w => !!(winCur && winCur.src === w.src && winCur.data);
 function startFx(it) {
   const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w0 = IMG.win(it.ko);
-  const wd = w0 && winReady(w0) ? winCur.data : null;
-  const dur = wd ? wd.meta.n * 1000 / wd.meta.fps : 0;
-  // 승리 모션이 한 번은 끝까지 보일 만큼 연출 길이를 늘림(팀 색 패널이 덮인 뒤 시작)
-  const fx = wd ? Math.round(Math.min(6000, Math.max(FX_MS, (dur + 1300) / 0.88))) : FX_MS;
+  const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
+  const dur = meta ? meta.n * 1000 / meta.fps : 0;
+  // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
+  const fx = w0 ? Math.round(Math.min(6000, Math.max(FX_MS, meta ? (dur + 900) / 0.81 : 4600))) : FX_MS;
+  const t0 = performance.now();
   fxEl.innerHTML = `<div class="pfx ${side}" style="--fx:${fx}ms">
     <div class="pfx-panel"></div>
     <div class="pfx-c">
       <div class="pfx-stage">
-        ${wd ? `<div class="pfx-win"><canvas class="pfx-sp"></canvas></div>`
+        ${w0 ? `<div class="pfx-win"><canvas class="pfx-sp"></canvas></div>`
              : model ? `<img class="pfx-model" src="${model}" alt="">` : `<div class="pfx-ic"><img src="${IMG.pick(it.ko)}" alt=""></div>`}
       </div>
       <div class="pfx-txt"><div class="pfx-tag">${esc(live.teams[it.ti].name)} · PICK ${it.no}</div><div class="pfx-name">${esc(it.ko)}</div><div class="pfx-pl">${esc(it.pn)}</div></div>
     </div></div>`;
-  if (wd) playWin(fxEl.querySelector('.pfx-sp'), wd, fx * 0.12);
+  if (w0) {
+    const cv = fxEl.querySelector('.pfx-sp');
+    const go = d => playWin(cv, d, Math.max(0, t0 + fx * 0.04 - performance.now()));
+    if (winReady(w0)) go(winCur.data);
+    else loadWin(w0).then(go, () => {           // 모션을 못 받으면 원래 그림으로
+      const st = cv && cv.closest('.pfx-stage'); if (st && model) st.innerHTML = `<img class="pfx-model" src="${model}" alt="">`;
+    });
+  }
   setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; revealSlot(it); runFx(); }, fx);
 }
 /* 모든 브롤러를 같은 키(WIN_H px, 서 있는 자세 기준)로 맞추고, 발 위치를 무대 바닥 가운데에 맞춤.
-   반복되는 승리 모션은 이음매 없이 반복, 한 번 하고 끝나는 모션은 마지막 자세로 멈춤 */
+   승리 모션은 한 번만 재생하고 마지막 자세로 멈춤 */
 const WIN_H = 500, STAGE_W = 760, STAGE_H = 860;
 function playWin(cv, {meta: m, img}, delay) {
   if (!cv) return;
@@ -241,7 +245,7 @@ function playWin(cv, {meta: m, img}, delay) {
   const step = now => {
     if (!cv.isConnected) return;
     let k = now < t0 ? 0 : Math.floor((now - t0) / fd);
-    k = m.loop ? k % m.n : Math.min(k, m.n - 1);
+    k = Math.min(k, m.n - 1);                  // 한 번만 재생하고 마지막 자세로 멈춤
     if (k !== last) { last = k; draw(k); }
     requestAnimationFrame(step);
   };
@@ -293,8 +297,9 @@ function preload() {
   const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.win(b.ko) ? '' : IMG.model(b.ko)]).filter(Boolean);
   const wins = BRAWLERS.map(b => IMG.win(b.ko)).filter(Boolean);
   // 시트 파일은 받아서 브라우저 캐시에만 두고(풀지 않음), 프레임 정보는 기억해 둠
-  let j = 0; const next = () => { if (j >= wins.length) return; const w = wins[j++]; Promise.all([getWinJson(w), fetch(w.src).then(r => r.blob())]).then(() => setTimeout(next, 60), () => setTimeout(next, 60)); };
-  setTimeout(next, 6000);
+  wins.forEach(w => getWinJson(w).catch(() => {}));   // 프레임 정보(작은 파일)는 바로 전부 받음
+  let j = 0; const next = () => { if (j >= wins.length) return; const w = wins[j++]; fetch(w.src).then(r => r.blob()).then(next, next); };
+  setTimeout(() => { for (let n = 0; n < 4; n++) next(); }, 300);   // 시트는 4개씩 동시에 받아 둠
   let i = 0; const step = () => { for (let n = 0; n < 6 && i < urls.length; n++, i++) { const im = new Image(); im.decoding = 'async'; im.src = urls[i]; } if (i < urls.length) setTimeout(step, 120); };
   setTimeout(step, 1500);
 }
