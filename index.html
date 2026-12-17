@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>조작 화면 · 브롤스타즈 대회 송출</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=18"></script>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<script id="sbjs" src="vendor/supabase-2.120.1.js" async></script>
+<script src="common.js?v=19"></script>
 <style>
 :root{--bg:#07090f;--panel:#111624;--panel2:#182033;--line:#283350;--txt:#eef2ff;--mut:#8592b3;--y:#ffd21f;--a:#2b7bff;--b:#ff3a4c;--ban:#ff2d3d;
   --ko:'Black Han Sans','Noto Sans KR',sans-serif;--num:'Lilita One','Black Han Sans',sans-serif}
@@ -176,11 +176,19 @@ function connect(){
   link = createLink(ROOM, 'control', msg => {
     if (!msg) return;
     if (msg.type === '_ready') { link.send({type:'hello'}); return; }   // 들어오자마자 같은 방의 현재 상태를 받아와요
-    if (msg.type === 'hello') { localPeer = Date.now(); link.send({type:'work', state:S}); link.send({type:'state', state:LIVE, clock:Date.now()}); renderBar(); return; }
+    if (msg.type === 'hello') { localPeer = Date.now(); sendWork(true); link.send({type:'state', state:LIVE, clock:Date.now()}); renderBar(); return; }
     // 같은 방의 다른 조작 화면이 입력한 내용(작업 중인 상태) → 이 화면에도 그대로 반영
+    // 리그전 기록은 바뀔 때만 따로 옴(매번 보내면 기록이 쌓일수록 느려짐)
+    if (msg.type === 'league' && msg.league) {
+      const str = JSON.stringify(msg.league); if (str === JSON.stringify(S.league)) return;
+      S.league = JSON.parse(str); lastLeague = str; lsSet(WORK_KEY, S); render(); return;
+    }
     if (msg.type === 'work' && msg.state && msg.state.v === 2) {
-      if (JSON.stringify(msg.state) === JSON.stringify(S)) return;
-      S = normS(clone(msg.state)); if (S.cur >= S.sets.length) S.cur = 0; if (!S.timer) S.timer = {on:true, sec:30, slot:null, start:0, run:false}; lsSet(WORK_KEY, S); render(); return;
+      const inc = clone(msg.state);
+      if (!inc.league) inc.league = S.league;            // 리그전 기록이 없는 메시지면 이 화면의 기록을 그대로 둠
+      else lastLeague = JSON.stringify(inc.league);
+      if (JSON.stringify(inc) === JSON.stringify(S)) return;
+      S = normS(inc); if (S.cur >= S.sets.length) S.cur = 0; if (!S.timer) S.timer = {on:true, sec:30, slot:null, start:0, run:false}; lsSet(WORK_KEY, S); render(); return;
     }
     // 송출 화면에 나간 상태
     if (msg.type === 'state' && msg.state && msg.state.v === 2) {
@@ -198,7 +206,15 @@ function syncTimer(){
   if (!target && set.picks.flat().every(Boolean)) T.run = false;
 }
 let commitT = 0;
-function flush(){ link.send({type:'work', state:S}); if (auto) publish(); }
+let lastLeague = '';
+/* 작업 상태는 리그전 기록을 빼고 보내고, 리그전 기록은 바뀌었을 때만 따로 보냄 */
+function sendWork(all){
+  const w = Object.assign({}, S); delete w.league;
+  link.send({type:'work', state:w});
+  const lg = JSON.stringify(S.league);
+  if (all || lg !== lastLeague) { lastLeague = lg; link.send({type:'league', league:S.league}); }
+}
+function flush(){ sendWork(); if (auto) publish(); }
 function commit(full){
   syncTimer(); syncLeague(); lsSet(WORK_KEY, S);
   clearTimeout(commitT);

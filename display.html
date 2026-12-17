@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>송출 화면 · 브롤스타즈 대회</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Lilita+One&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="display.css?v=18">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="common.js?v=18"></script>
+<script id="sbjs" src="vendor/supabase-2.120.1.js" async></script>
+<script src="common.js?v=19"></script>
 </head>
 <body>
 <div id="stage"><div id="scene"></div><div id="fx"></div><div id="ghost"></div></div>
@@ -194,23 +194,46 @@ function runFx() {
   const it = fxQueue.shift(); fxBusy = true; updateDone();
   startFx(it);                                  // 기다리지 않고 바로 시작(모션은 받는 대로 바로 재생)
 }
-/* 승리 모션: img/w/<id>.webp(프레임을 빈틈없이 모아 둔 시트) + img/w/<id>.json(프레임 위치).
-   프레임 정보는 모두 기억하고, 그림은 지금 쓸 것 하나만 풀어 둠(메모리 절약) */
+/* 승리 모션
+   - 시트 파일은 브라우저 저장소(Cache Storage)에 보관 → 한 번 받으면 다음에 열 때도, 몇 시간 뒤에도 네트워크를 다시 거치지 않음
+   - 픽하면 앞부분 시트(작음)를 먼저 풀어 바로 재생하고, 전체 시트는 그동안 뒤에서 풀어 이어서 재생
+   - 프레임 정보(작은 파일)는 미리 모두 받아 둠 */
+const MCACHE = 'bsc-motion-v1';
+const mcache = (() => { try { return window.caches && isSecureContext ? caches.open(MCACHE) : null; } catch (e) { return null; } })();
+async function getBlob(url) {
+  const c = mcache && await mcache.catch(() => null);
+  if (c) { const hit = await c.match(url).catch(() => null); if (hit) return hit.blob(); }
+  const r = await fetch(url); if (!r.ok) throw new Error(r.status);
+  if (c) { try { await c.put(url, r.clone()); } catch (e) {} }
+  return r.blob();
+}
+async function hasBlob(url) { const c = mcache && await mcache.catch(() => null); return !!(c && await c.match(url).catch(() => null)); }
+const toBitmap = b => window.createImageBitmap ? createImageBitmap(b) : new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(b); });
 const winJson = {};
 const winMeta = {};   // 이미 받은 프레임 정보(연출 길이 계산용)
-const getWinJson = w => winJson[w.json] || (winJson[w.json] = fetch(w.json).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(m => (winMeta[w.json] = m)).catch(e => { delete winJson[w.json]; throw e; }));
+// 프레임 정보는 모든 브롤러 것을 한 파일(img/h/all.json)로 한 번에 받음
+let allJson = null;
+const getAll = () => allJson || (allJson = fetch(`img/h/all.json?v=${WIN_HV}`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { allJson = null; throw e; }));
+const getWinJson = w => winJson[w.json] || (winJson[w.json] = getAll().then(a => { const m = a[w.id]; if (!m) throw new Error('no motion'); return (winMeta[w.json] = m); }).catch(e => { delete winJson[w.json]; throw e; }));
+// 시트 이름 → 주소: 'h' 앞부분 시트, 'w' 원래 전체 시트, 그 밖에는 img/ 아래 파일(여러 장으로 나눈 브롤러)
+const sheetUrls = (w, meta) => (meta.sheets || ['w']).map(k => k === 'h' || k === 'w' ? (w.sheets || {w: w.src})[k] || w.src : `img/${k}?v=${WIN_HV}`);
 let winCur = null;
+function freeWin(cur) { if (cur && cur.imgs) cur.imgs.forEach(im => im && im.close && im.close()); }
 function loadWin(w) {
   if (winCur && winCur.src === w.src) return winCur.p;
-  const prev = winCur;
-  const cur = winCur = {src: w.src, data: null};
-  // 이전 브롤러 시트는 메모리에서 바로 풀어 줌
-  if (prev && prev.data && prev.data.img && prev.data.img.close) prev.data.img.close();
-  // 시트를 ImageBitmap으로 미리 풀어 둠 → 첫 프레임을 그릴 때 큰 그림을 변환하느라 멈추지 않음
-  const toBitmap = im => window.createImageBitmap ? createImageBitmap(im).catch(() => im) : im;
-  cur.p = Promise.all([getWinJson(w), new Promise((res, rej) => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => toBitmap(im)).then(res); im.onerror = rej; im.src = w.src; })])
-    .then(([meta, img]) => (cur.data = {meta, img}))
-    .catch(e => { if (winCur === cur) winCur = null; throw e; });
+  const prev = winCur; freeWin(prev);   // 이전 브롤러 시트는 메모리에서 바로 풀어 줌
+  const cur = winCur = {src: w.src, data: null, imgs: []};
+  cur.p = getWinJson(w).then(meta => {
+    const urls = sheetUrls(w, meta);
+    const imgs = cur.imgs = urls.map(() => null);
+    // 시트를 앞에서부터 차례로 받아 풀어 둠(앞부분 시트가 풀리는 즉시 재생 가능)
+    const chain = urls.reduce((p, u, i) => p.then(() => getBlob(u)).then(toBitmap).then(im => {
+      if (winCur !== cur) { im.close && im.close(); return; }
+      imgs[i] = im;
+    }), Promise.resolve());
+    const first = new Promise((res, rej) => { const t = () => imgs[0] ? res() : setTimeout(t, 8); chain.catch(rej); t(); });
+    return first.then(() => (cur.data = {meta, imgs}));
+  }).catch(e => { if (winCur === cur) winCur = null; throw e; });
   return cur.p;
 }
 const winReady = w => !!(winCur && winCur.src === w.src && winCur.data);
@@ -218,7 +241,6 @@ function startFx(it) {
   const model = IMG.model(it.ko), side = it.ti ? 'b' : 'a', w0 = IMG.win(it.ko);
   const meta = w0 && (winReady(w0) ? winCur.data.meta : winMeta[w0.json]);
   const dur = meta ? meta.n * 1000 / meta.fps : 0;
-  // 승리 모션이 한 번 끝까지 보이고 마지막 자세로 잠깐 멈출 만큼 연출 길이를 정함
   // 와이프(WIPE_MS)가 화면을 덮자마자 모션 시작 → 한 번 끝까지 재생 → 마지막 자세로 잠깐 멈춤 → 빠져나감
   const fx = w0 ? Math.round(Math.min(9000, Math.max(FX_MS, WIPE_MS + (meta ? dur : 3000) + HOLD_MS + OUT_MS))) : FX_MS;
   const t0 = performance.now();
@@ -241,53 +263,173 @@ function startFx(it) {
   }
   setTimeout(() => { fxEl.innerHTML = ''; fxBusy = false; revealSlot(it); runFx(); }, fx);
 }
+
+/* ---------- 확대 그리기(GPU) ----------
+   녹화한 프레임이 화면보다 작아 1.5~3.5배로 키우는데, 그냥 키우면 윤곽선이 계단처럼 깨지고 흐려짐.
+   AMD FSR 1(EASU: 윤곽 방향을 따라 보간 + RCAS: 대비에 맞춘 선명화)과 같은 방식으로 GPU에서 키워 윤곽선을 매끈하게.
+   WebGL을 못 쓰면 예전 방식(캔버스를 CSS로 확대)으로 그림 */
+const GLUP = (() => {
+  let cv = null, gl = null, P1, P2, src, sctx, tex, fbo, ftex, buf, fw = 0, fh = 0, dead = false;
+  const VS = `attribute vec2 a;uniform vec4 r;uniform vec2 o;varying vec2 v;void main(){v=a*r.zw;vec2 p=(r.xy+a*r.zw)/o;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}`;
+  const FS1 = `precision highp float;uniform sampler2D t;uniform vec2 ts;uniform float sc;varying vec2 v;
+vec4 T(vec2 p){return texture2D(t,(p+.5)/ts);}
+float L(vec4 c){return c.r*.5+c.g+c.b*.5+c.a;}
+void sf(inout vec2 d,inout float n,float w,float A,float B,float C,float D,float E){
+ float lx=max(abs(D-C),abs(C-B));float dx=D-B;d.x+=dx*w;lx=clamp(abs(dx)/max(lx,1e-5),0.,1.);n+=lx*lx*w;
+ float ly=max(abs(E-C),abs(C-A));float dy=E-A;d.y+=dy*w;ly=clamp(abs(dy)/max(ly,1e-5),0.,1.);n+=ly*ly*w;}
+void tp(inout vec4 ac,inout float aw,vec2 off,vec2 d,vec2 l2,float lob,float clp,vec4 c){
+ vec2 q=vec2(dot(off,d),dot(off,vec2(-d.y,d.x)))*l2;float d2=min(dot(q,q),clp);
+ float wB=.4*d2-1.,wA=lob*d2-1.;wB*=wB;wA*=wA;wB=1.5625*wB-.5625;float w=wB*wA;ac+=c*w;aw+=w;}
+void main(){
+ vec2 pp=v/sc-.5;vec2 fp=floor(pp);pp-=fp;
+ vec4 b=T(fp+vec2(0.,-1.)),c=T(fp+vec2(1.,-1.)),e=T(fp+vec2(-1.,0.)),f=T(fp),g=T(fp+vec2(1.,0.)),h=T(fp+vec2(2.,0.)),
+ i=T(fp+vec2(-1.,1.)),j=T(fp+vec2(0.,1.)),k=T(fp+vec2(1.,1.)),l=T(fp+vec2(2.,1.)),n=T(fp+vec2(0.,2.)),o=T(fp+vec2(1.,2.));
+ float bL=L(b),cL=L(c),eL=L(e),fL=L(f),gL=L(g),hL=L(h),iL=L(i),jL=L(j),kL=L(k),lL=L(l),nL=L(n),oL=L(o);
+ vec2 d=vec2(0.);float ln=0.;
+ sf(d,ln,(1.-pp.x)*(1.-pp.y),bL,eL,fL,gL,jL);sf(d,ln,pp.x*(1.-pp.y),cL,fL,gL,hL,kL);
+ sf(d,ln,(1.-pp.x)*pp.y,fL,iL,jL,kL,nL);sf(d,ln,pp.x*pp.y,gL,jL,kL,lL,oL);
+ float dr=dot(d,d);if(dr<1./32768.){d=vec2(1.,0.);}else{d*=inversesqrt(dr);}
+ ln=ln*.5;ln*=ln;float st=dot(d,d)/max(abs(d.x),abs(d.y));vec2 l2=vec2(1.+(st-1.)*ln,1.-.5*ln);
+ float lob=.5+(.21-.5)*ln;float clp=1./lob;
+ vec4 ac=vec4(0.);float aw=0.;
+ tp(ac,aw,vec2(0.,-1.)-pp,d,l2,lob,clp,b);tp(ac,aw,vec2(1.,-1.)-pp,d,l2,lob,clp,c);
+ tp(ac,aw,vec2(-1.,1.)-pp,d,l2,lob,clp,i);tp(ac,aw,vec2(0.,1.)-pp,d,l2,lob,clp,j);
+ tp(ac,aw,vec2(0.,0.)-pp,d,l2,lob,clp,f);tp(ac,aw,vec2(-1.,0.)-pp,d,l2,lob,clp,e);
+ tp(ac,aw,vec2(1.,1.)-pp,d,l2,lob,clp,k);tp(ac,aw,vec2(2.,1.)-pp,d,l2,lob,clp,l);
+ tp(ac,aw,vec2(2.,0.)-pp,d,l2,lob,clp,h);tp(ac,aw,vec2(1.,0.)-pp,d,l2,lob,clp,g);
+ tp(ac,aw,vec2(1.,2.)-pp,d,l2,lob,clp,o);tp(ac,aw,vec2(0.,2.)-pp,d,l2,lob,clp,n);
+ vec4 r=ac/aw;r=clamp(r,min(min(f,g),min(j,k)),max(max(f,g),max(j,k)));r.rgb=min(r.rgb,vec3(r.a));gl_FragColor=r;}`;
+  const FS2 = `precision highp float;uniform sampler2D t;uniform vec2 o;uniform float sh;
+vec4 S(vec2 d){return texture2D(t,(gl_FragCoord.xy+d)/o);}
+void main(){vec4 e=S(vec2(0.)),b=S(vec2(0.,1.)),d=S(vec2(-1.,0.)),f=S(vec2(1.,0.)),h=S(vec2(0.,-1.));
+ vec4 mn=min(min(b,d),min(f,h)),mx=max(max(b,d),max(f,h));
+ vec3 hMin=min(mn.rgb,e.rgb)/max(4.*mx.rgb,vec3(1e-4));vec3 hMax=(1.-max(mx.rgb,e.rgb))/min(4.*mn.rgb-4.,vec3(-1e-4));
+ vec3 lb=max(-hMin,hMax);float lobe=max(-.1875,min(max(lb.r,max(lb.g,lb.b)),0.))*sh;
+ vec4 r=(lobe*(b+d+f+h)+e)/(4.*lobe+1.);r=clamp(r,0.,1.);r.rgb=min(r.rgb,vec3(r.a));gl_FragColor=r;}`;
+  function prog(fs) {
+    const mk = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; ['r','o','t','ts','sc','sh'].forEach(n => u[n] = gl.getUniformLocation(p, n)); return {p, u};
+  }
+  const mkTex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST));
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)); return t; };
+  function init() {
+    if (gl || dead) return !!gl;
+    try {
+      cv = document.createElement('canvas'); cv.className = 'pfx-sp';
+      gl = cv.getContext('webgl', {premultipliedAlpha:true, alpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:true});
+      if (!gl) throw 0;
+      P1 = prog(FS1); P2 = prog(FS2);
+      buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0,1,0,0,1,1,1]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      tex = mkTex(); ftex = mkTex(); fbo = gl.createFramebuffer();
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      src = document.createElement('canvas'); sctx = src.getContext('2d');
+      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; gl = null; });
+      return true;
+    } catch (e) { console.warn('WebGL 확대 끔', e); dead = true; gl = null; return false; }
+  }
+  return {
+    // 이 브롤러를 GPU로 그릴 수 있으면 화면에 놓을 캔버스를 돌려줌
+    setup(m, s) {
+      if (s < 1.08 || !init()) return null;
+      const W = Math.round(m.W * s), H = Math.round(m.H * s);
+      if (W * H > 5e6 || W > 4096 || H > 4096) return null;
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      if (fw !== W || fh !== H) { fw = W; fh = H; gl.bindTexture(gl.TEXTURE_2D, ftex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ftex, 0); }
+      let mw = 1, mh = 1; m.frames.forEach(f => { mw = Math.max(mw, f[2]); mh = Math.max(mh, f[3]); });
+      if (src.width !== mw + 4 || src.height !== mh + 4) { src.width = mw + 4; src.height = mh + 4; }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      this.m = m; this.s = s; this.W = W; this.H = H;
+      return cv;
+    },
+    draw(img, f) {
+      if (!gl) return false;
+      const {s, W, H} = this;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!img || !f || !f[2]) return true;
+      // 프레임 하나를 둘레 2px 빈칸과 함께 작은 캔버스에 옮겨 GPU로 올림
+      sctx.clearRect(0, 0, src.width, src.height); sctx.drawImage(img, f[0], f[1], f[2], f[3], 2, 2, f[2], f[3]);
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      const rx = (f[4] - 2) * s, ry = (f[5] - 2) * s, rw = (f[2] + 4) * s, rh = (f[3] + 4) * s;
+      // 1단계: 윤곽 방향을 따라 키움 → 화면 크기 텍스처
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(P1.p); gl.uniform4f(P1.u.r, rx, ry, rw, rh); gl.uniform2f(P1.u.o, W, H); gl.uniform1i(P1.u.t, 0);
+      gl.uniform2f(P1.u.ts, src.width, src.height); gl.uniform1f(P1.u.sc, s);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // 2단계: 선명하게 → 화면 캔버스
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+      gl.useProgram(P2.p); gl.uniform4f(P2.u.r, rx - s, ry - s, rw + 2 * s, rh + 2 * s); gl.uniform2f(P2.u.o, W, H); gl.uniform1i(P2.u.t, 0); gl.uniform1f(P2.u.sh, 0.8);
+      gl.bindTexture(gl.TEXTURE_2D, ftex); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return true;
+    },
+  };
+})();
+
 /* 모든 브롤러를 같은 키(WIN_H px, 서 있는 자세 기준)로 맞추고, 발 위치를 무대 바닥 가운데에 맞춤.
    승리 모션은 한 번만 재생하고 마지막 자세로 멈춤 */
 const WIN_H = 660, STAGE_W = 760, STAGE_H = 860;   // WIN_H: 서 있는 자세의 키(px). 무대 바닥(발 위치)은 display.css의 .pfx-stage bottom으로 정함
-function playWin(cv, {meta: m, img}, delay) {
-  if (!cv) return;
-  // 캔버스는 원본 크기로 그리고(프레임마다 확대 계산을 하지 않음) 화면 크기는 CSS로 맞춤 → 끊김 줄임
+function playWin(cv0, {meta: m, imgs}, delay) {
+  if (!cv0) return;
   // 화면 안에 들어오게 크기·위치를 브롤러마다 맞춤.
   //  - 모션 전체(발 위로 올라가는 높이 + 발 아래로 내려가는 깊이, 잠깐 튀는 5%는 제외)가 화면보다 크면 그 브롤러만 작게
   //  - 발 위치는 기본 자리에서 가장 가까운 곳으로 위·아래를 옮겨 위도 아래도 잘리지 않게(좌우도 화면 밖으로 나가지 않게)
   //  - 위에서 떨어지며 들어오는 모션(edge)은 원래 위가 잘려 있으므로 위쪽은 따지지 않음
+  //  - 땅에서 솟아오르는 모션(cutB: 녹화 범위 아래가 잘림)은 잘린 아래 끝을 화면 맨 아래 밖으로 → 화면 아래에서 올라오는 것처럼 보임
   const vis = m.frames.filter(f => f[2]);
   const pct = (a, q) => { if (!a.length) return 0; a = a.slice().sort((x, y) => x - y); return a[Math.floor((a.length - 1) * q)]; };
   const up = m.edge ? 0 : Math.max(0, pct(vis.map(f => m.by - f[5]), 0.95));
-  const down = Math.max(0, pct(vis.map(f => f[5] + f[3] - m.by), 0.95));
+  const down = m.cutB ? 0 : Math.max(0, pct(vis.map(f => f[5] + f[3] - m.by), 0.95));
   const lf = Math.max(0, pct(vis.map(f => m.bx - f[4]), 0.95)), rt = Math.max(0, pct(vis.map(f => f[4] + f[2] - m.bx), 0.95));
   const SCR_W = 1920, SCR_H = 1080, TOP_M = 16, BOT_M = 6, SIDE_M = 10;
-  let s = WIN_H / m.ref;
-  if ((up + down) * s > SCR_H - TOP_M - BOT_M) s = (SCR_H - TOP_M - BOT_M) / (up + down);
-  // 좌우는 이름 글자가 없는 쪽 화면(A팀은 오른쪽, B팀은 왼쪽 약 1100px) 안에서만 움직이고, 넘치면 그 브롤러만 작게
-  const sideA = !cv.closest('.pfx.b'), X0 = sideA ? 800 : SIDE_M, X1 = sideA ? SCR_W - SIDE_M : 1120;
-  if ((lf + rt) * s > X1 - X0) s = (X1 - X0) / (lf + rt);
-  const W = m.W * s, H = m.H * s;
-  cv.width = m.W; cv.height = m.H; cv.style.width = `${W.toFixed(1)}px`; cv.style.height = `${H.toFixed(1)}px`;
-  const stEl = cv.closest('.pfx-stage');
+  const stEl = cv0.closest('.pfx-stage');
   const feet0 = stEl ? stEl.offsetTop + stEl.offsetHeight : 960, cx0 = stEl ? stEl.offsetLeft + STAGE_W / 2 : SCR_W / 2;   // 화면(1920×1080) 기준
-  const feet = Math.min(Math.max(feet0, TOP_M + up * s), SCR_H - BOT_M - down * s);
+  let s = WIN_H / m.ref;
+  if (m.cutB) {
+    // 솟아오르는 모션: 발은 원래 자리, 가장 높이 뛰어오른 순간까지 화면 안에 들어오게만 크기를 맞춤
+    const upMax = Math.max(1, ...vis.map(f => m.by - f[5]));
+    s = Math.min(s, (feet0 - TOP_M) / upMax);
+  } else if ((up + down) * s > SCR_H - TOP_M - BOT_M) s = (SCR_H - TOP_M - BOT_M) / (up + down);
+  // 좌우는 이름 글자가 없는 쪽 화면(A팀은 오른쪽, B팀은 왼쪽 약 1100px) 안에서만 움직이고, 넘치면 그 브롤러만 작게
+  const sideA = !cv0.closest('.pfx.b'), X0 = sideA ? 800 : SIDE_M, X1 = sideA ? SCR_W - SIDE_M : 1120;
+  if ((lf + rt) * s > X1 - X0) s = (X1 - X0) / (lf + rt);
+  let feet = m.cutB ? Math.min(SCR_H - BOT_M, Math.max(feet0, SCR_H + 2 - (m.H - m.by) * s))   // 잘린 아래 끝이 화면 안에 보이지 않게
+                   : Math.min(Math.max(feet0, TOP_M + up * s), SCR_H - BOT_M - down * s);   // 잘린 아래 끝이 화면 안에 보이지 않게
   const cx = Math.min(Math.max(cx0, X0 + lf * s), X1 - rt * s);
   const dy = feet - feet0, dx = cx - cx0;
+  // GPU로 그릴 수 있으면 그 캔버스로 바꿔 끼움
+  const glc = GLUP.setup(m, s); let cv = cv0;
+  if (glc) { cv0.replaceWith(glc); cv = glc; }
+  else { cv.width = m.W; cv.height = m.H; }
+  cv.style.width = `${(m.W * s).toFixed(1)}px`; cv.style.height = `${(m.H * s).toFixed(1)}px`;
   cv.style.left = `${(STAGE_W / 2 - m.bx * s + dx).toFixed(1)}px`;
   cv.style.top = `${(STAGE_H - m.by * s + dy).toFixed(1)}px`;
   const sh = cv.parentElement && cv.parentElement.querySelector('.pfx-sh'); if (sh && (dx || dy)) sh.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
   // 위에서 떨어지며 등장하는 모션은 녹화 화면 위쪽에서 잘려 있어서, 잘린 선이 보이지 않게 위쪽을 부드럽게 흐림
   cv.style.webkitMaskImage = cv.style.maskImage = m.edge ? 'linear-gradient(to bottom, transparent 0, #000 90px)' : '';
-  const g = cv.getContext('2d');
-  const t0 = performance.now() + delay, fd = 1000 / m.fps; let last = -1;
+  const g = glc ? null : cv.getContext('2d');
+  const fd = 1000 / m.fps; let t0 = performance.now() + delay, last = -1, lastT = performance.now();
+  const imgOf = f => imgs[f[6] || 0];
   const draw = k => {
-    const f = m.frames[k]; g.clearRect(0, 0, m.W, m.H);
-    if (f && f[2]) g.drawImage(img, f[0], f[1], f[2], f[3], f[4], f[5], f[2], f[3]);
+    const f = m.frames[k], im = f && imgOf(f);
+    if (glc) { if (GLUP.draw(im, f)) return; }
+    if (!g) return;
+    g.clearRect(0, 0, m.W, m.H);
+    if (f && f[2] && im) g.drawImage(im, f[0], f[1], f[2], f[3], f[4], f[5], f[2], f[3]);
   };
   const step = now => {
     if (!cv.isConnected) return;
     let k = now < t0 ? 0 : Math.floor((now - t0) / fd);
     k = Math.min(k, m.n - 1);                  // 한 번만 재생하고 마지막 자세로 멈춤
-    if (k !== last) { last = k; draw(k); }
+    // 다음 프레임의 시트가 아직 안 풀렸으면 그 자리에서 잠깐 기다림(건너뛰지 않음)
+    if (k !== last) { const f = m.frames[k]; if (f && f[2] && !imgOf(f)) { t0 += now - lastT; lastT = now; requestAnimationFrame(step); return; } last = k; draw(k); }
+    lastT = now;
     requestAnimationFrame(step);
   };
-  draw(0); requestAnimationFrame(step);
+  draw(0); last = 0; requestAnimationFrame(step);
 }
 /* 픽 6개가 모두 끝나고 연출도 끝나면: 밴·맵을 내리고 픽만 크게 + 상단 'MATCH STARTS SOON' */
 function updateDone() {
@@ -330,16 +472,21 @@ function onStatus(s) {
   if (s.online && s.peers) onStatus.t = setTimeout(() => hint.style.opacity = 0, 3000);
 }
 
-/* 픽 연출이 끊기지 않게 브롤러 이미지를 미리 받아 둠 */
+/* 픽 연출이 끊기지 않게 미리 받아 둠: 프레임 정보 → 모든 브롤러의 앞부분 시트 → 전체 시트 순서.
+   받은 시트는 브라우저 저장소에 남아서 다음에 열 때는 다시 받지 않음 */
 function preload() {
   const urls = BRAWLERS.flatMap(b => [IMG.pick(b.ko), IMG.win(b.ko) ? '' : IMG.model(b.ko)]).filter(Boolean);
   const wins = BRAWLERS.map(b => IMG.win(b.ko)).filter(Boolean);
-  // 시트 파일은 받아서 브라우저 캐시에만 두고(풀지 않음), 프레임 정보는 기억해 둠
-  wins.forEach(w => getWinJson(w).catch(() => {}));   // 프레임 정보(작은 파일)는 바로 전부 받음
-  let j = 0; const next = () => { if (j >= wins.length) return; const w = wins[j++]; fetch(w.src).then(r => r.blob()).then(next, next); };
-  setTimeout(() => { for (let n = 0; n < 4; n++) next(); }, 300);   // 시트는 4개씩 동시에 받아 둠
+  // 프레임 정보(작은 파일)를 먼저 전부 받고 → 첫 시트들 → 나머지 시트들
+  Promise.all(wins.map(w => getWinJson(w).then(m => sheetUrls(w, m), () => []))).then(all => {
+  const list = [...all.map(u => u[0]).filter(Boolean), ...all.flatMap(u => u.slice(1))];
+  let j = 0; const next = () => { if (j >= list.length) return; const u = list[j++]; hasBlob(u).then(h => h ? next() : getBlob(u).then(next, next)); };
+  for (let n = 0; n < 4; n++) next();   // 4개씩 동시에
+  });
   let i = 0; const step = () => { for (let n = 0; n < 6 && i < urls.length; n++, i++) { const im = new Image(); im.decoding = 'async'; im.src = urls[i]; } if (i < urls.length) setTimeout(step, 120); };
   setTimeout(step, 1500);
+  // 예전 버전 저장소는 지움
+  try { window.caches && caches.keys().then(ks => ks.filter(k => k.startsWith('bsc-motion-') && k !== MCACHE).forEach(k => caches.delete(k))); } catch (e) {}
 }
 
 let link;

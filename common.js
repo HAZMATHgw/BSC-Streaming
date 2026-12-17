@@ -48,11 +48,14 @@ const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 const WIN = new Set([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110]);
 const NO_MODEL = new Set([111,112,113].map(n => 16000000 + n)); // 3D 모델이 없는 브롤러(대회 전체 밴이라 픽 연출이 나오지 않음)
 const WIN_JV = {108:15, 109:15, 74:16, 78:16};   // 모션 파일을 바꾼 브롤러만 캐시 번호를 올림(웬디·코스모: 뒷모습·뒤집힌 앞부분을 잘라 냄, 찰리: 줄만 보이던 앞부분을 잘라 냄, 멜로디: 다시 녹화)
+const WIN_HV = 1;   // img/h(앞부분 시트·프레임 정보)를 바꾸면 올림
 const IMG = {
   icon: ko => BR_BY_KO[ko] ? `img/b/${BR_BY_KO[ko].id}.webp` : '',
   pick: ko => BR_BY_KO[ko] ? `img/p/${BR_BY_KO[ko].id}.webp` : '',   // 플레이어 아이콘(바깥 검은 테두리를 잘라낸 버전)
   model: ko => { const b = BR_BY_KO[ko]; return b && !NO_MODEL.has(b.id) ? `img/m/${b.id}.webp` : ''; },   // 3D 모델(없으면 '')
-  win: ko => { const b = BR_BY_KO[ko], m = b && WIN.has(b.id - 16000000); return m ? {src:`img/w/${b.id}.webp?v=${WIN_JV[b.id - 16000000] || 14}`, json:`img/w/${b.id}.json?v=${WIN_JV[b.id - 16000000] || 14}`} : null; },
+  // 승리 모션: 앞부분 프레임만 모은 작은 시트(img/h, 바로 풀려서 픽 즉시 재생) + 전체 시트(img/w, 뒤에서 이어서 풀림)
+  win: ko => { const b = BR_BY_KO[ko], n = b && b.id - 16000000; if (!b || !WIN.has(n)) return null;
+    const wv = WIN_JV[n] || 14; return {src:`img/h/${b.id}.webp?v=${WIN_HV}`, json:`img/h/all.json?v=${WIN_HV}#${b.id}`, id:b.id, sheets:{h:`img/h/${b.id}.webp?v=${WIN_HV}`, w:`img/w/${b.id}.webp?v=${wv}`}}; },
   map: id => MAP_BY_ID[id] ? `img/map/${id}.webp` : '',
   mode: m => MODES[m] ? `img/mode/${MODES[m].icon}.webp` : '',
 };
@@ -85,31 +88,79 @@ function seriesScore(s) { let a = 0, b = 0; s.sets.forEach(x => { if (x.winner =
 /* ---------- 기기 간 연결: Supabase Realtime + 같은 기기 BroadcastChannel ---------- */
 function cleanRoom(c) { return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
 function makeRoomCode() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+/* 조작 화면 ↔ 송출 화면 연결
+   - 같은 컴퓨터·같은 브라우저: BroadcastChannel(인터넷 없이 바로 전달)
+   - 다른 컴퓨터: Supabase Realtime(서울 서버). 라이브러리는 저장소 안에 두어(vendor/) 외부 CDN이 느리거나 막혀도 영향 없음
+   - 같은 메시지가 두 경로로 와도, 늦게 도착한 예전 메시지가 새 화면을 덮지 않게 보낸 쪽별 번호(_s)로 걸러 냄
+   - 짧은 사이에 여러 번 보내면 종류별로 마지막 것만 보냄(초당 전송 한도에 걸려 버려지지 않게)
+   - 연결이 끊기면 빨리 알아채고(8초마다 확인) 바로 다시 연결, 끊긴 동안 보낼 것은 모아 두었다가 연결되면 보냄 */
+const LINK_COALESCE = {work: 1, state: 1, league: 1};
 function createLink(room, role, onMessage, onStatus) {
   const me = role + '-' + Math.random().toString(36).slice(2, 8);
-  let bc = null, ch = null, online = false, peers = 0, controls = 0;
+  let bc = null, ch = null, sb = null, online = false, peers = 0, controls = 0, seq = 0;
+  const lastSeq = {};
   const status = () => onStatus && onStatus({online, peers, controls});
-  try { bc = new BroadcastChannel('bsc-' + room); bc.onmessage = e => onMessage(e.data); } catch (e) {}
-  if (window.supabase && window.supabase.createClient) {
+  const recv = d => {
+    if (!d || typeof d !== 'object') return;
+    if (d._f && d._f !== me) {               // 보낸 쪽별 번호: 이미 받은 것(또는 더 오래된 것)은 버림
+      if (lastSeq[d._f] >= d._s) return;
+      lastSeq[d._f] = d._s;
+    } else if (d._f === me) return;
+    onMessage(d);
+  };
+  try { bc = new BroadcastChannel('bsc-' + room); bc.onmessage = e => recv(e.data); } catch (e) {}
+
+  // 클라우드로 보낼 것: 종류별 마지막 것만 모았다가 번호 순서대로 보냄
+  let pend = new Map(), pendT = 0;
+  const flush = () => {
+    pendT = 0;
+    if (!ch || !online) return;              // 연결되면 다시 보냄
+    const list = [...pend.values()].sort((x, y) => x._s - y._s); pend = new Map();
+    list.forEach(msg => { try { ch.send({type:'broadcast', event:'msg', payload:msg}); } catch (e) {} });
+  };
+  const queue = msg => {
+    pend.set(LINK_COALESCE[msg.type] ? msg.type : '#' + msg._s, msg);
+    if (!pendT) pendT = setTimeout(flush, 30);
+  };
+
+  const connect = () => {
+    if (!window.supabase || !window.supabase.createClient) return false;
     try {
-      const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false}, realtime:{params:{eventsPerSecond:30}}});
-      ch = sb.channel('bsc-' + room, {config:{broadcast:{self:false}, presence:{key:me}}});
-      ch.on('broadcast', {event:'msg'}, ({payload}) => onMessage(payload));
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:false, autoRefreshToken:false},
+        realtime:{params:{eventsPerSecond:50}, heartbeatIntervalMs:8000, timeout:8000,
+          reconnectAfterMs: t => [200, 500, 1000, 2000, 3000][t - 1] || 4000}});
+      ch = sb.channel('bsc-' + room, {config:{broadcast:{self:false, ack:false}, presence:{key:me}}});
+      ch.on('broadcast', {event:'msg'}, ({payload}) => recv(payload));
       ch.on('presence', {event:'sync'}, () => {
         const all = Object.values(ch.presenceState()).flat(); const other = role === 'control' ? 'display' : 'control';
         peers = all.filter(p => p.role === other).length;
         controls = all.filter(p => p.role === 'control').length - (role === 'control' ? 1 : 0); status();
       });
       ch.subscribe(async s => {
-        online = s === 'SUBSCRIBED'; status();
-        if (online) { await ch.track({role}); onMessage({type:'_ready'}); }
+        const was = online; online = s === 'SUBSCRIBED';
+        if (!online) { peers = 0; controls = 0; }
+        status();
+        if (online && !was) { try { await ch.track({role}); } catch (e) {} flush(); onMessage({type:'_ready'}); }
       });
+      // 와이파이가 다시 잡히거나 창이 다시 보이면 기다리지 않고 바로 다시 연결
+      const kick = () => { try { if (sb.realtime && !sb.realtime.isConnected()) sb.realtime.connect(); } catch (e) {} };
+      addEventListener('online', kick);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
     } catch (e) { console.warn(e); }
+    return true;
+  };
+  // 라이브러리는 async로 받으므로, 다 받아지면 연결(화면은 그 전에 먼저 뜸)
+  if (!connect()) {
+    const sc = document.getElementById('sbjs');
+    let tries = 0; const wait = () => { if (sb || connect()) return; if (++tries < 600) setTimeout(wait, 50); };
+    if (sc) sc.addEventListener('load', () => { if (!sb) connect(); });
+    wait();
   }
   return {
     send(msg) {
+      msg = Object.assign({}, msg, {_f: me, _s: ++seq});
       if (bc) try { bc.postMessage(msg); } catch (e) {}
-      if (ch && online) ch.send({type:'broadcast', event:'msg', payload:msg});
+      queue(msg);
     },
   };
 }
